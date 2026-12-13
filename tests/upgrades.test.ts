@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ABILITIES } from '../src/game/constants.ts';
+import { KIND_STATS, waveConfig } from '../src/game/waves.ts';
 import {
   activeBadges,
   addCoins,
   buy,
   coinsForWave,
+  TIER_PRICES,
   getCoins,
   getTiers,
   nextPrice,
@@ -21,22 +23,40 @@ describe('dart coins and the shop', () => {
   beforeEach(() => vi.stubGlobal('localStorage', memoryStorage()));
   afterEach(() => vi.unstubAllGlobals());
 
-  it('pays more for later waves and keeps coins across games', () => {
-    expect(coinsForWave(1)).toBe(1);
-    expect(coinsForWave(5)).toBe(5);
-    for (let w = 1; w <= 8; w++) addCoins(coinsForWave(w));
-    expect(getCoins()).toBe(36);
+  it("pays the wave's points times its number, and keeps coins across games", () => {
+    expect(coinsForWave(1, 130)).toBe(130);
+    expect(coinsForWave(5, 800)).toBe(4000);
+    expect(coinsForWave(3, 0)).toBe(0);
+    addCoins(coinsForWave(5, 800));
+    addCoins(coinsForWave(6, 1000));
+    expect(getCoins()).toBe(10_000);
+  });
+
+  it('prices tiers by how far one good run gets: past wave 7, 9 and 11', () => {
+    // expected points of a wave where every monster dies (the kind mix averaged), plus the clear bonus
+    const wavePoints = (w: number) => {
+      const c = waveConfig(w);
+      const avg = c.tankChance * KIND_STATS.tank.points + c.fastChance * KIND_STATS.fast.points + (1 - c.tankChance - c.fastChance) * KIND_STATS.blob.points;
+      return Math.round(c.count * avg * (1 + (w - 1) * 0.15)) + 50 * w;
+    };
+    const run = (lastCleared: number) => Array.from({ length: lastCleared }, (_, i) => coinsForWave(i + 1, wavePoints(i + 1))).reduce((a, b) => a + b, 0);
+    // [waves cleared to afford it, i.e. reaching wave 8, 9 and 11]
+    for (const [i, cleared] of [7, 8, 10].entries()) {
+      expect(run(cleared)).toBeGreaterThanOrEqual(TIER_PRICES[i]);
+      expect(run(cleared - 1)).toBeLessThan(TIER_PRICES[i]);
+    }
   });
 
   it('buys tiers in order, spends coins, and stops at the top tier', () => {
-    addCoins(1000);
+    const start = 200_000;
+    addCoins(start);
     const prices = upgradeById('pierce').prices;
     let spent = 0;
     for (const [i, price] of prices.entries()) {
       expect(nextPrice('pierce')).toBe(price);
       const r = buy('pierce');
       spent += price;
-      expect(r).toEqual({ ok: true, tier: i + 1, coins: 1000 - spent });
+      expect(r).toEqual({ ok: true, tier: i + 1, coins: start - spent });
     }
     expect(nextPrice('pierce')).toBeNull();
     expect(buy('pierce')).toMatchObject({ ok: false });
@@ -44,9 +64,9 @@ describe('dart coins and the shop', () => {
   });
 
   it("refuses a purchase the player can't afford, and charges nothing", () => {
-    addCoins(10);
-    expect(buy('explode')).toEqual({ ok: false, error: 'Needs 50 more dart coins.' });
-    expect(getCoins()).toBe(10);
+    addCoins(18_500);
+    expect(buy('explode')).toEqual({ ok: false, error: 'Needs 1,500 more dart coins.' });
+    expect(getCoins()).toBe(18_500);
     expect(getTiers().explode).toBe(0);
   });
 

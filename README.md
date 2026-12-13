@@ -25,16 +25,19 @@ misty top of the screen toward you; swipe to throw darts at them.
   clearing wave 8 enhances your abilities for good: heal restores 60% instead of
   40%, multi-dart fires 14 darts instead of 9, and both recharge 10% faster. The
   ability buttons glow for 2 seconds when it happens and keep a thicker ring.
-- **Dart coins**: clearing wave *n* pays *n* coins, saved across games. Spend them
-  in the **Shop** (menu) on permanent upgrades, three tiers each:
+- **Dart coins**: clearing a wave pays the points you scored in it times the
+  wave number (800 points in wave 5 pay 4,000), saved across games. Spend them in
+  the **Shop** (menu) on permanent upgrades, three tiers each. Every tier costs
+  the same for all upgrades: **20,000 / 32,000 / 75,000**, so in one good run
+  tier 1 needs you past wave 7, tier 2 to reach wave 9 and tier 3 to reach wave 11.
 
-  | Upgrade | Per tier | Prices |
-  |---|---|---|
-  | Life regen | heal recharges 10% faster | 20 / 40 / 80 |
-  | Bigger fan | +10% multi-dart darts | 25 / 50 / 100 |
-  | Piercing darts | after a kill, fly on through 1 / 2 / 3 more monsters | 40 / 80 / 160 |
-  | Slow time | new ability (`T`, recharges in 30s): monsters move 25 / 50 / 75% slower for 5s | 30 / 60 / 120 |
-  | Exploding darts | hits kill everything close by and deal 1 damage in a wider ring | 60 / 120 / 240 |
+  | Upgrade | Per tier |
+  |---|---|
+  | Life regen | heal recharges 10% faster |
+  | Bigger fan | +10% multi-dart darts |
+  | Piercing darts | after a kill, fly on through 1 / 2 / 3 more monsters |
+  | Slow time | new ability (`T`, recharges in 30s): monsters move 25 / 50 / 75% slower for 5s |
+  | Exploding darts | hits kill everything close by and deal 1 damage in a wider ring |
 
   Badges under the health bar show what's active, each with its own icon and
   color; piercing darts fly with a cyan trail, exploding ones orange. Every value

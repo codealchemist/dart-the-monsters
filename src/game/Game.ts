@@ -18,7 +18,7 @@ import { ARM, armExtend, armTarget, skinHand, skinShoulder, stepArm } from './sk
 import { getSkinId, LoadedSkin, skinById } from './skins/index.ts';
 import { findHit, persp } from './hit.ts';
 import { abilitiesUpgraded, recordWaveCleared } from './progress.ts';
-import { activeBadges, addCoins, coinsForWave, ENHANCED, getTiers, playerStats, type Badge, type Tiers } from './upgrades.ts';
+import { activeBadges, addCoins, coinsForWave, ENHANCED, formatCoins, getTiers, playerStats, type Badge, type Tiers } from './upgrades.ts';
 import { render } from './render.ts';
 import { BLAST_LIFE, type Blast, type Dart, type DartOwner, type FloatText, type Monster, type Particle } from './types.ts';
 import { KIND_STATS, pickKind, spawnTimes, waveConfig, type WaveConfig } from './waves.ts';
@@ -96,6 +96,8 @@ export class Game {
   enhancedAt = -Infinity;
   /** dart coins earned this game */
   coinsEarned = 0;
+  /** points scored since the current wave started (kills, assists, the clear bonus): pays its coins */
+  private waveScore = 0;
   blasts: Blast[] = [];
   multiArmed = false;
   hurtFlash = 0;
@@ -274,6 +276,7 @@ export class Game {
     this.waveCfg = waveConfig(this.pendingWave);
     this.spawnQueue = spawnTimes(this.waveCfg);
     this.waveTime = 0;
+    this.waveScore = 0;
     this.state = 'playing';
     sfx.wave();
   }
@@ -284,10 +287,10 @@ export class Game {
     this.addScore(bonus);
     // below the wave banner (title, details, countdown end around 0.51)
     this.texts.push({ x: this.W / 2, y: this.H * 0.58, text: `Wave clear +${bonus}`, life: 1.6, color: '#fde68a' });
-    const coins = coinsForWave(this.wave);
+    const coins = coinsForWave(this.wave, this.waveScore);
     addCoins(coins);
     this.coinsEarned += coins;
-    this.texts.push({ x: this.W / 2, y: this.H * 0.62, text: `+${coins} dart coin${coins === 1 ? '' : 's'}`, life: 1.8, color: '#facc15', rise: 30 });
+    this.texts.push({ x: this.W / 2, y: this.H * 0.62, text: `+${formatCoins(coins)} dart coins`, life: 1.8, color: '#facc15', rise: 30 });
     const news = this.recordProgress();
     if (!this.partner) {
       this.queueWave(this.wave + 1, news ?? undefined);
@@ -754,6 +757,7 @@ export class Game {
   private addScore(pts: number) {
     if (this.state === 'over') return;
     this.score += pts;
+    this.waveScore += pts;
     if (this.score > this.best) this.best = this.score;
   }
 

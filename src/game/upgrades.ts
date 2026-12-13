@@ -1,7 +1,7 @@
 /**
  * Dart coins and the shop's permanent upgrades, kept on this device.
  *
- * Coins are earned by clearing waves (wave n pays n coins) and spent in the
+ * Coins are earned by clearing waves (the wave's points × its number) and spent in the
  * shop on tiers of five upgrades. `playerStats` turns the wave-8 enhancement
  * and the bought tiers into the numbers the game uses. Every tunable value
  * lives here.
@@ -24,6 +24,14 @@ export interface UpgradeDef {
   /** short label for the in-game badge, e.g. "+20%" or "×15" */
   badge(tier: number, stats: PlayerStats): string;
 }
+
+/**
+ * Price of each tier, the same for every upgrade. A good run earns about 25k
+ * coins by clearing wave 7, 39k by wave 8 and 89k by wave 10 (one wave less
+ * earns about 15k, 25k and 60k), so in one run tier 1 needs you past wave 7,
+ * tier 2 to reach wave 9 and tier 3 to reach wave 11.
+ */
+export const TIER_PRICES = [20_000, 32_000, 75_000] as const;
 
 /** Regen and fan size grow by this much per tier. */
 export const PER_TIER = 0.1;
@@ -54,7 +62,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
     name: 'Life regen',
     color: '#4ade80',
     icon: ICONS.regen,
-    prices: [20, 40, 80],
+    prices: TIER_PRICES,
     describe: (t) => `Heal recharges ${pct(t * PER_TIER)} faster`,
     badge: (t) => `+${pct(t * PER_TIER)}`,
   },
@@ -63,7 +71,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
     name: 'Bigger fan',
     color: '#fbbf24',
     icon: ICONS.multi,
-    prices: [25, 50, 100],
+    prices: TIER_PRICES,
     describe: (t) => `+${pct(t * PER_TIER)} darts in the multi-dart fan`,
     badge: (_t, s) => `×${s.multi.count}`,
   },
@@ -72,7 +80,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
     name: 'Piercing darts',
     color: '#22d3ee',
     icon: ICONS.pierce,
-    prices: [40, 80, 160],
+    prices: TIER_PRICES,
     describe: (t) => `After a kill, darts fly on through ${t} more monster${t === 1 ? '' : 's'}`,
     badge: (t) => `+${t}`,
   },
@@ -81,7 +89,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
     name: 'Slow time',
     color: '#a78bfa',
     icon: ICONS.slow,
-    prices: [30, 60, 120],
+    prices: TIER_PRICES,
     describe: (t) => `New ability: monsters move ${pct(SLOW.factors[t - 1])} slower for ${SLOW.duration}s`,
     badge: (t) => pct(SLOW.factors[t - 1]),
   },
@@ -90,7 +98,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
     name: 'Exploding darts',
     color: '#f97316',
     icon: ICONS.explode,
-    prices: [60, 120, 240],
+    prices: TIER_PRICES,
     describe: (t) => `Hits explode: kill close by, 1 damage farther out (blast size ${t})`,
     badge: (t) => `T${t}`,
   },
@@ -99,8 +107,11 @@ export const UPGRADES: readonly UpgradeDef[] = [
 export const upgradeById = (id: UpgradeId) => UPGRADES.find((u) => u.id === id)!;
 export const NO_TIERS: Tiers = { regen: 0, multi: 0, pierce: 0, slow: 0, explode: 0 };
 
-/** Coins for clearing wave `n`. */
-export const coinsForWave = (n: number) => n;
+/** Coins for clearing wave `n` after scoring `points` in it. */
+export const coinsForWave = (n: number, points: number) => Math.max(0, Math.round(points)) * n;
+
+/** 24,641-style coin amounts. */
+export const formatCoins = (n: number) => n.toLocaleString('en-US');
 
 /** The wave-8 enhancement: heal restores more, the fan has 50% more darts, both recharge 10% faster. */
 export const ENHANCED = { healAmount: 60, multiCountFactor: 1.5, rechargeSpeed: 1.1 } as const;
@@ -179,7 +190,7 @@ export function buy(id: UpgradeId): BuyResult {
   const price = nextPrice(id, tiers);
   if (price === null) return { ok: false, error: 'Already at the top tier.' };
   const coins = getCoins();
-  if (coins < price) return { ok: false, error: `Needs ${price - coins} more dart coins.` };
+  if (coins < price) return { ok: false, error: `Needs ${formatCoins(price - coins)} more dart coins.` };
   tiers[id]++;
   localStorage.setItem(TIERS_KEY, JSON.stringify(tiers));
   localStorage.setItem(COINS_KEY, String(coins - price));

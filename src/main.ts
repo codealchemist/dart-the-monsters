@@ -5,7 +5,7 @@ import { Game, type Partner } from './game/Game.ts';
 import { linkedEdge, type LinkConfig, type NetMsg } from './net/link.ts';
 import { hostRoom, joinRoom, parseRoom, type Connection, type HostSession } from './net/peer.ts';
 import { isSkinUnlocked, unlockWave } from './game/progress.ts';
-import { buy, getCoins, getTiers, nextPrice, upgradeById, UPGRADES } from './game/upgrades.ts';
+import { buy, formatCoins, getCoins, getTiers, nextPrice, upgradeById, UPGRADES } from './game/upgrades.ts';
 import { getSkinId, setSkinId, SKINS } from './game/skins/index.ts';
 import { setupPwa } from './pwa.ts';
 import { flushPendingScore, fetchHall, submitScore } from './net/scores.ts';
@@ -45,7 +45,7 @@ const game = new Game($<HTMLCanvasElement>('game'), {
     const earned = game.coinsEarned;
     $('over-coins').replaceChildren(
       ...(earned
-        ? [coinIcon(), ` +${earned} dart coin${earned === 1 ? '' : 's'} · ${getCoins()} to spend in the shop`]
+        ? [coinIcon(), ` +${formatCoins(earned)} dart coins · ${formatCoins(getCoins())} to spend in the shop`]
         : ['Clear a wave to earn dart coins.']),
     );
     updateOverButtons();
@@ -85,7 +85,7 @@ function show(screen: Screen | null) {
   overlay.classList.toggle('hidden', screen === null);
   if (screen === 'menu') {
     $('menu-best').textContent = String(getBest());
-    $('menu-coins').textContent = $('shop-btn-coins').textContent = String(getCoins());
+    $('menu-coins').textContent = $('shop-btn-coins').textContent = formatCoins(getCoins());
     renderSkinPicker();
   }
 }
@@ -365,7 +365,7 @@ function svgIcon(path: string, ...classes: string[]) {
 function renderShop(message = '') {
   const tiers = getTiers();
   const coins = getCoins();
-  $('shop-coins').textContent = String(coins);
+  $('shop-coins').textContent = formatCoins(coins);
   $('shop-status').textContent = message;
   $('shop-list').replaceChildren(
     ...UPGRADES.map((u) => {
@@ -402,9 +402,9 @@ function renderShop(message = '') {
         btn.textContent = 'Maxed';
         btn.disabled = true;
       } else {
-        btn.append(tier ? 'Upgrade ' : 'Buy ', coinIcon(), String(price));
+        btn.append(tier ? 'Upgrade ' : 'Buy ', coinIcon(), formatCoins(price));
         btn.disabled = coins < price;
-        btn.setAttribute('aria-label', `${tier ? 'Upgrade' : 'Buy'} ${u.name} for ${price} dart coins`);
+        btn.setAttribute('aria-label', `${tier ? 'Upgrade' : 'Buy'} ${u.name} for ${formatCoins(price)} dart coins`);
         btn.onclick = () => {
           const r = buy(u.id);
           renderShop(r.ok ? `${u.name} is now tier ${r.tier}.` : r.error);
