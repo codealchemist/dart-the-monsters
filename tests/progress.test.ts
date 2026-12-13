@@ -2,20 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ABILITIES } from '../src/game/constants.ts';
 import { playerStats } from '../src/game/upgrades.ts';
 import { abilitiesUpgraded, bestWaveCleared, isSkinUnlocked, recordWaveCleared, UPGRADE_WAVE } from '../src/game/progress.ts';
-
-function memoryStorage(): Storage {
-  const m = new Map<string, string>();
-  return {
-    get length() {
-      return m.size;
-    },
-    clear: () => m.clear(),
-    getItem: (k) => m.get(k) ?? null,
-    key: (i) => [...m.keys()][i] ?? null,
-    removeItem: (k) => void m.delete(k),
-    setItem: (k, v) => void m.set(k, String(v)),
-  };
-}
+import { memoryStorage } from './memory-storage.ts';
 
 describe('progress', () => {
   beforeEach(() => vi.stubGlobal('localStorage', memoryStorage()));

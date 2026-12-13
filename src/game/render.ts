@@ -3,7 +3,7 @@ import { drawDart } from './draw-dart.ts';
 import { bodyBreathe, bodyLean, drawSkin } from './skins/draw.ts';
 import type { Game } from './Game.ts';
 import { persp } from './hit.ts';
-import type { Blast, Monster } from './types.ts';
+import { BLAST_LIFE, type Blast, type Monster } from './types.ts';
 import type { Badge } from './upgrades.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -72,8 +72,10 @@ export function render(g: Game) {
   }
 }
 
+const font = (size: number, weight: number) => `${weight} ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+
 function text(ctx: Ctx, s: string, x: number, y: number, size: number, color: string, weight = 800) {
-  ctx.font = `${weight} ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  ctx.font = font(size, weight);
   ctx.lineWidth = size / 6;
   ctx.strokeStyle = 'rgba(15,8,30,0.85)';
   ctx.strokeText(s, x, y);
@@ -452,7 +454,7 @@ function drawBadges(ctx: Ctx, g: Game, badges: Badge[], x0: number, y: number) {
   let x = x0;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.font = '700 13px system-ui, -apple-system, "Segoe UI", sans-serif';
+  ctx.font = font(13, 700); // drawIcon saves and restores, so this holds for every pill
   for (const b of badges) {
     const w = 8 + 16 + 4 + ctx.measureText(b.label).width + 8;
     if (x + w > maxX && x > x0) {
@@ -466,7 +468,6 @@ function drawBadges(ctx: Ctx, g: Game, badges: Badge[], x0: number, y: number) {
     ctx.lineWidth = 1.5;
     ctx.stroke();
     drawIcon(ctx, b.icon, x + 7, y + 4, 16, b.color);
-    ctx.font = '700 13px system-ui, -apple-system, "Segoe UI", sans-serif';
     ctx.fillStyle = b.color;
     ctx.fillText(b.label, x + 28, y + h / 2 + 1);
     x += w + 6;
@@ -475,7 +476,7 @@ function drawBadges(ctx: Ctx, g: Game, badges: Badge[], x0: number, y: number) {
 
 /** Exploding dart: a fast ring out to the damage radius, with the kill zone filled. */
 function drawBlast(ctx: Ctx, b: Blast) {
-  const t = 1 - b.life / 0.4; // 0 → 1
+  const t = 1 - b.life / BLAST_LIFE; // 0 → 1
   ctx.save();
   ctx.globalAlpha = Math.max(0, 1 - t * t); // holds, then fades at the end
   const core = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.kill);

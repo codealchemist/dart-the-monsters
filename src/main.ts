@@ -5,7 +5,7 @@ import { Game, type Partner } from './game/Game.ts';
 import { linkedEdge, type LinkConfig, type NetMsg } from './net/link.ts';
 import { hostRoom, joinRoom, parseRoom, type Connection, type HostSession } from './net/peer.ts';
 import { isSkinUnlocked, unlockWave } from './game/progress.ts';
-import { buy, getCoins, getTiers, nextPrice, UPGRADES } from './game/upgrades.ts';
+import { buy, getCoins, getTiers, nextPrice, upgradeById, UPGRADES } from './game/upgrades.ts';
 import { getSkinId, setSkinId, SKINS } from './game/skins/index.ts';
 import { setupPwa } from './pwa.ts';
 import { flushPendingScore, fetchHall, submitScore } from './net/scores.ts';
@@ -26,6 +26,11 @@ const abilities = $('abilities');
 const btnHeal = $('btn-heal');
 const btnMulti = $('btn-multi');
 const btnSlow = $('btn-slow');
+/** the buttons the wave-8 enhancement improves */
+const enhanceable = [btnHeal, btnMulti];
+const slowDef = upgradeById('slow');
+btnSlow.style.setProperty('--c', slowDef.color);
+btnSlow.querySelector('.ring')!.after(svgIcon(slowDef.icon, 'icon'));
 
 let conn: Connection | null = null;
 let linkCfg: LinkConfig | null = null;
@@ -58,7 +63,7 @@ const game = new Game($<HTMLCanvasElement>('game'), {
     btnMulti.classList.toggle('armed', g.multiArmed);
     // enhanced (wave 8): thicker rings for good, and a 2s glow when it happens
     const glow = g.time - g.enhancedAt < 2;
-    for (const b of [btnHeal, btnMulti]) {
+    for (const b of enhanceable) {
       b.classList.toggle('enhanced', g.enhanced);
       b.classList.toggle('glow', glow);
     }
@@ -68,7 +73,7 @@ const game = new Game($<HTMLCanvasElement>('game'), {
     if (slow) {
       const active = g.slowLeft > 0;
       btnSlow.style.setProperty('--p', String(active ? g.slowLeft / slow.duration : g.slowCharge));
-      btnSlow.classList.toggle('ready', !active && g.slowCharge >= 1 && g.state === 'playing');
+      btnSlow.classList.toggle('ready', g.slowReady);
       btnSlow.classList.toggle('armed', active);
     }
     abilities.classList.toggle('hidden', !g.active);
@@ -344,13 +349,13 @@ function coinIcon() {
   return c;
 }
 
-function svgIcon(path: string, color: string) {
+/** A stroked 24×24 icon from upgrades.ts; it takes its color from the nearest `--c`. */
+function svgIcon(path: string, ...classes: string[]) {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
-  svg.classList.add('shop-icon');
-  svg.style.color = color;
+  svg.classList.add(...classes);
   const p = document.createElementNS(ns, 'path');
   p.setAttribute('d', path);
   svg.append(p);
@@ -409,7 +414,7 @@ function renderShop(message = '') {
       const body = document.createElement('div');
       body.className = 'shop-body';
       body.append(name, desc);
-      li.append(svgIcon(u.icon, u.color), body, btn);
+      li.append(svgIcon(u.icon, 'icon', 'shop-icon'), body, btn);
       return li;
     }),
   );

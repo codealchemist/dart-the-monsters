@@ -10,23 +10,10 @@ import {
   nextPrice,
   NO_TIERS,
   playerStats,
-  UPGRADES,
+  upgradeById,
   type Tiers,
 } from '../src/game/upgrades.ts';
-
-function memoryStorage(): Storage {
-  const m = new Map<string, string>();
-  return {
-    get length() {
-      return m.size;
-    },
-    clear: () => m.clear(),
-    getItem: (k) => m.get(k) ?? null,
-    key: (i) => [...m.keys()][i] ?? null,
-    removeItem: (k) => void m.delete(k),
-    setItem: (k, v) => void m.set(k, String(v)),
-  };
-}
+import { memoryStorage } from './memory-storage.ts';
 
 const tiers = (t: Partial<Tiers>): Tiers => ({ ...NO_TIERS, ...t });
 
@@ -43,7 +30,7 @@ describe('dart coins and the shop', () => {
 
   it('buys tiers in order, spends coins, and stops at the top tier', () => {
     addCoins(1000);
-    const prices = UPGRADES.find((u) => u.id === 'pierce')!.prices;
+    const prices = upgradeById('pierce').prices;
     let spent = 0;
     for (const [i, price] of prices.entries()) {
       expect(nextPrice('pierce')).toBe(price);
@@ -106,8 +93,8 @@ describe('playerStats', () => {
 
   it('shows a badge for the enhancement and each owned upgrade', () => {
     const t = tiers({ regen: 1, pierce: 2, slow: 2 });
-    const labels = activeBadges(true, t, playerStats(true, t)).map((b) => b.label);
+    const labels = activeBadges(true, t).map((b) => b.label);
     expect(labels).toEqual(['Enhanced', '+10%', '+2', '50%']);
-    expect(activeBadges(false, NO_TIERS, playerStats(false))).toEqual([]);
+    expect(activeBadges(false, NO_TIERS)).toEqual([]);
   });
 });

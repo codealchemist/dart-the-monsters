@@ -39,17 +39,21 @@ export function drawDart(ctx: Ctx, d: Dart) {
   ctx.fillStyle = '#57534e';
   ctx.fillRect(-L * 0.55, -2.5, L * 0.35, 5);
   // tip
-  ctx.fillStyle = power ? `rgb(${power})` : '#e7e5e4';
   if (power && d.dropped <= 0) {
-    ctx.shadowColor = `rgb(${power})`;
-    ctx.shadowBlur = 8;
+    // glow: a bigger, faint tip behind the real one (cheaper than shadowBlur on a 15-dart fan)
+    ctx.fillStyle = `rgba(${power},0.35)`;
+    ctx.beginPath();
+    ctx.moveTo(6, 0);
+    ctx.lineTo(-12, -6);
+    ctx.lineTo(-12, 6);
+    ctx.fill();
   }
+  ctx.fillStyle = power ? `rgb(${power})` : '#e7e5e4';
   ctx.beginPath();
   ctx.moveTo(2, 0);
   ctx.lineTo(-9, -3);
   ctx.lineTo(-9, 3);
   ctx.fill();
-  ctx.shadowBlur = 0;
   // flights
   const flight = d.owner === 'me' ? '#ef4444' : '#38bdf8';
   ctx.fillStyle = flight;

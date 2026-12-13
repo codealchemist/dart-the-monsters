@@ -21,16 +21,23 @@ export interface UpgradeDef {
   prices: readonly number[];
   /** what a tier gives, e.g. "+20% heal recharge speed" */
   describe(tier: number): string;
+  /** short label for the in-game badge, e.g. "+20%" or "×15" */
+  badge(tier: number, stats: PlayerStats): string;
 }
 
-export const ICONS = {
+/** Regen and fan size grow by this much per tier. */
+export const PER_TIER = 0.1;
+const pct = (f: number) => `${Math.round(f * 100)}%`;
+
+const ICONS = {
   regen: 'M12 20s-7-4.4-7-9.6A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.4C19 15.6 12 20 12 20zM12 11v5M9.5 13.5h5',
   multi: 'M12 21 5 5M12 21V3M12 21l7-16',
   pierce: 'M2 12h17M15 7l5 5-5 5M8 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
   slow: 'M6 3h12M6 21h12M7 3c0 6 10 5 10 9s-10 3-10 9M17 3c0 6-10 5-10 9s10 3 10 9',
   explode: 'M12 2l1.8 5.6L19 5l-2.6 5.2L22 12l-5.6 1.8L19 19l-5.2-2.6L12 22l-1.8-5.6L5 19l2.6-5.2L2 12l5.6-1.8L5 5l5.2 2.6z',
-  star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
 } as const;
+/** the wave-8 enhancement's badge icon */
+const STAR = 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z';
 
 /** Slow time: lasts this long, recharges in this long once used. */
 export const SLOW = { duration: 5, chargeTime: 30, factors: [0.25, 0.5, 0.75] } as const;
@@ -48,7 +55,8 @@ export const UPGRADES: readonly UpgradeDef[] = [
     color: '#4ade80',
     icon: ICONS.regen,
     prices: [20, 40, 80],
-    describe: (t) => `Heal recharges ${t * 10}% faster`,
+    describe: (t) => `Heal recharges ${pct(t * PER_TIER)} faster`,
+    badge: (t) => `+${pct(t * PER_TIER)}`,
   },
   {
     id: 'multi',
@@ -56,7 +64,8 @@ export const UPGRADES: readonly UpgradeDef[] = [
     color: '#fbbf24',
     icon: ICONS.multi,
     prices: [25, 50, 100],
-    describe: (t) => `+${t * 10}% darts in the multi-dart fan`,
+    describe: (t) => `+${pct(t * PER_TIER)} darts in the multi-dart fan`,
+    badge: (_t, s) => `×${s.multi.count}`,
   },
   {
     id: 'pierce',
@@ -65,6 +74,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
     icon: ICONS.pierce,
     prices: [40, 80, 160],
     describe: (t) => `After a kill, darts fly on through ${t} more monster${t === 1 ? '' : 's'}`,
+    badge: (t) => `+${t}`,
   },
   {
     id: 'slow',
@@ -72,7 +82,8 @@ export const UPGRADES: readonly UpgradeDef[] = [
     color: '#a78bfa',
     icon: ICONS.slow,
     prices: [30, 60, 120],
-    describe: (t) => `New ability: monsters move ${SLOW.factors[t - 1] * 100}% slower for ${SLOW.duration}s`,
+    describe: (t) => `New ability: monsters move ${pct(SLOW.factors[t - 1])} slower for ${SLOW.duration}s`,
+    badge: (t) => pct(SLOW.factors[t - 1]),
   },
   {
     id: 'explode',
@@ -81,6 +92,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
     icon: ICONS.explode,
     prices: [60, 120, 240],
     describe: (t) => `Hits explode: kill close by, 1 damage farther out (blast size ${t})`,
+    badge: (t) => `T${t}`,
   },
 ];
 
@@ -106,11 +118,11 @@ export interface PlayerStats {
 export function playerStats(enhanced: boolean, tiers: Tiers = NO_TIERS): PlayerStats {
   const recharge = enhanced ? ENHANCED.rechargeSpeed : 1;
   const baseCount = enhanced ? Math.ceil(ABILITIES.multi.count * ENHANCED.multiCountFactor) : ABILITIES.multi.count;
-  const count = Math.round(baseCount * (1 + 0.1 * tiers.multi));
+  const count = Math.round(baseCount * (1 + PER_TIER * tiers.multi));
   return {
     heal: {
       amount: enhanced ? ENHANCED.healAmount : ABILITIES.heal.amount,
-      chargeTime: ABILITIES.heal.chargeTime / (recharge * (1 + 0.1 * tiers.regen)),
+      chargeTime: ABILITIES.heal.chargeTime / (recharge * (1 + PER_TIER * tiers.regen)),
     },
     multi: {
       count,
@@ -183,13 +195,8 @@ export interface Badge {
 }
 
 /** What's active this game, for the HUD: the wave-8 enhancement and every bought upgrade. */
-export function activeBadges(enhanced: boolean, tiers: Tiers, stats: PlayerStats): Badge[] {
-  const out: Badge[] = [];
-  if (enhanced) out.push({ icon: ICONS.star, color: '#fde68a', label: 'Enhanced' });
-  if (tiers.regen) out.push({ icon: ICONS.regen, color: upgradeById('regen').color, label: `+${tiers.regen * 10}%` });
-  if (tiers.multi) out.push({ icon: ICONS.multi, color: upgradeById('multi').color, label: `×${stats.multi.count}` });
-  if (stats.pierce) out.push({ icon: ICONS.pierce, color: upgradeById('pierce').color, label: `+${stats.pierce}` });
-  if (stats.slow) out.push({ icon: ICONS.slow, color: upgradeById('slow').color, label: `${stats.slow.factor * 100}%` });
-  if (tiers.explode) out.push({ icon: ICONS.explode, color: upgradeById('explode').color, label: `T${tiers.explode}` });
-  return out;
+export function activeBadges(enhanced: boolean, tiers: Tiers): Badge[] {
+  const stats = playerStats(enhanced, tiers);
+  const owned = UPGRADES.filter((u) => tiers[u.id] > 0).map((u) => ({ icon: u.icon, color: u.color, label: u.badge(tiers[u.id], stats) }));
+  return enhanced ? [{ icon: STAR, color: '#fde68a', label: 'Enhanced' }, ...owned] : owned;
 }

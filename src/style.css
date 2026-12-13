@@ -238,7 +238,6 @@ button.shop-btn { border-color: rgba(250, 204, 21, 0.55); color: #fde68a; }
   background: rgba(0, 0, 0, 0.22);
 }
 .shop li.owned { background: color-mix(in srgb, var(--c) 10%, rgba(0, 0, 0, 0.22)); }
-.shop-icon { width: 36px; height: 36px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .shop-body { min-width: 0; }
 .shop-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .shop-name b { color: var(--c); font-size: 16px; }
@@ -247,7 +246,7 @@ button.shop-btn { border-color: rgba(250, 204, 21, 0.55); color: #fde68a; }
 .pips i.on { background: var(--c); }
 .shop-desc { color: #ddd6fe; font-size: 13px; line-height: 1.35; margin-top: 3px; }
 button.buy { grid-column: 2; justify-self: end; font-size: 14px; padding: 8px 14px; border-radius: 12px; white-space: nowrap; border-color: var(--c); }
-.shop-icon { grid-row: span 2; align-self: start; margin-top: 2px; }
+svg.shop-icon { width: 36px; height: 36px; grid-row: span 2; align-self: start; margin-top: 2px; }
 button.buy:disabled { border-color: rgba(255, 255, 255, 0.15); }
 
 #toast {

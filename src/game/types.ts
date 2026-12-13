@@ -36,10 +36,13 @@ export interface Dart {
   /** piercing: monsters it can still fly through after a kill */
   pierce?: number;
   /** exploding darts: blast radii, set when the upgrade is owned */
-  explode?: { kill: number; damage: number } | null;
+  explode?: { kill: number; damage: number };
 }
 
 /** an exploding dart's shockwave, drawn as an expanding ring */
+/** seconds an explosion's ring is drawn */
+export const BLAST_LIFE = 0.4;
+
 export interface Blast {
   x: number;
   y: number;
