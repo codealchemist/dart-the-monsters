@@ -17,6 +17,7 @@ import {
 import { MouseKeyInput, SwipeInput, type Throw } from './input.ts';
 import { ARM, armExtend, armTarget, skinHand, skinShoulder, stepArm } from './skins/draw.ts';
 import { getSkinId, LoadedSkin, skinById } from './skins/index.ts';
+import { findHit } from './hit.ts';
 import { render } from './render.ts';
 import type { Dart, DartOwner, FloatText, Monster, Particle } from './types.ts';
 import { KIND_STATS, pickKind, spawnTimes, waveConfig, type WaveConfig } from './waves.ts';
@@ -48,7 +49,6 @@ export interface GameEvents {
 export type GameState = 'idle' | 'intermission' | 'playing' | 'waiting' | 'over';
 
 /** Perspective: things near the top (far away) are drawn smaller. */
-export const persp = (y: number) => 0.55 + 0.45 * Math.min(1, Math.max(0, y / ATTACK_Y));
 
 export class Game {
   readonly H = WORLD_H;
@@ -396,7 +396,14 @@ export class Game {
     const h = this.hand(this.throwAngle, 1.18);
     const x = h.x + Math.cos(angle) * 12;
     const y = h.y + Math.sin(angle) * 12;
-    this.darts.push({ x, y, px: x, py: y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, owner, angle, dropped: 0 });
+    // The dart appears at the hand, an arm's length out. Sweep its first stretch
+    // from the shoulder so a monster within the arm's swing (they stop right next
+    // to the player) is hit instead of being skipped over.
+    const s = this.shoulder;
+    const d: Dart = { x, y, px: s.x, py: s.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, owner, angle, dropped: 0 };
+    const hit = findHit(this.monsters, d);
+    if (hit) this.hitMonster(hit, d);
+    else this.darts.push({ ...d, px: x, py: y });
   }
 
   // ---------------------------------------------------------------- simulation
@@ -558,7 +565,7 @@ export class Game {
       d.vy *= k;
       d.angle = Math.atan2(d.vy, d.vx);
 
-      const hit = this.findHit(d);
+      const hit = findHit(this.monsters, d);
       if (hit) {
         this.hitMonster(hit, d);
         continue;
@@ -575,27 +582,6 @@ export class Game {
       keep.push(d);
     }
     this.darts = keep;
-  }
-
-  /** Swept collision: closest monster whose circle intersects this frame's dart segment. */
-  private findHit(d: Dart): Monster | null {
-    const sx = d.x - d.px;
-    const sy = d.y - d.py;
-    const len2 = sx * sx + sy * sy || 1;
-    let best: Monster | null = null;
-    let bestT = Infinity;
-    for (const m of this.monsters) {
-      if (m.y < -m.radius) continue; // still hidden above the screen
-      const r = m.radius * persp(m.y) + 5;
-      const t = Math.min(1, Math.max(0, ((m.x - d.px) * sx + (m.y - d.py) * sy) / len2));
-      const cx = d.px + sx * t - m.x;
-      const cy = d.py + sy * t - m.y;
-      if (cx * cx + cy * cy <= r * r && t < bestT) {
-        bestT = t;
-        best = m;
-      }
-    }
-    return best;
   }
 
   private hitMonster(m: Monster, d: Dart) {

@@ -1,7 +1,8 @@
 import { ATTACK_Y, chargedSpeed, DART, LIVES } from './constants.ts';
 import { drawDart } from './draw-dart.ts';
 import { bodyBreathe, bodyLean, drawSkin } from './skins/draw.ts';
-import { persp, type Game } from './Game.ts';
+import type { Game } from './Game.ts';
+import { persp } from './hit.ts';
 import type { Monster } from './types.ts';
 
 type Ctx = CanvasRenderingContext2D;
