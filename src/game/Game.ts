@@ -14,6 +14,7 @@ import {
   WORLD_H,
 } from './constants.ts';
 import { SwipeInput, type Throw } from './input.ts';
+import { getSkinId, LoadedSkin, skinById } from './skins/index.ts';
 import { render } from './render.ts';
 import type { Dart, DartOwner, FloatText, Monster, Particle } from './types.ts';
 import { KIND_STATS, pickKind, spawnTimes, waveConfig, type WaveConfig } from './waves.ts';
@@ -83,6 +84,15 @@ export class Game {
   shake = 0;
   banner: { text: string; sub?: string; life: number; max: number } | null = null;
 
+  skin = new LoadedSkin(skinById(getSkinId()));
+  /** current arm angle, eased toward aim / throw / rest */
+  armAngle = this.skin.def.restAngle;
+  /** 1 right after a throw, decays to 0 */
+  throwAnim = 0;
+  private throwAngle = 0;
+  /** seconds until a new dart appears in the hand */
+  reload = 0;
+
   partner: Partner | null = null;
   partnerStats: PartnerStats = { score: 0, lives: LIVES, health: 100, over: false };
   private partnerCleared = 0;
@@ -127,6 +137,32 @@ export class Game {
   get playerY() {
     return this.H - PLAYER_Y_FROM_BOTTOM;
   }
+  /** Right shoulder in world coordinates. */
+  get shoulder() {
+    const d = this.skin.def;
+    return {
+      x: this.playerX + (d.body.shoulderX - d.body.anchorX) * d.scale,
+      y: this.playerY + (d.body.shoulderY - d.body.anchorY) * d.scale,
+    };
+  }
+
+  /** Arm reach factor: cocked back while aiming, extended right after a throw. */
+  get armExtend() {
+    return this.input.aim && this.active ? 0.82 : 1 + 0.18 * this.throwAnim;
+  }
+
+  hand(angle = this.armAngle, extend = this.armExtend) {
+    const d = this.skin.def;
+    const s = this.shoulder;
+    const len = (d.arm.handX - d.arm.pivotX) * d.scale * extend;
+    return { x: s.x + Math.cos(angle) * len, y: s.y + Math.sin(angle) * len };
+  }
+
+  setSkin(id: string) {
+    this.skin = new LoadedSkin(skinById(id));
+    this.armAngle = this.skin.def.restAngle;
+  }
+
   get active() {
     return this.state === 'playing' || this.state === 'intermission' || this.state === 'waiting';
   }
@@ -177,6 +213,7 @@ export class Game {
 
   stop() {
     this.state = 'idle';
+    this.paused = false;
     this.partner = null;
     this.monsters = [];
     this.darts = [];
@@ -324,6 +361,10 @@ export class Game {
     this.throwCd = DART.cooldown;
     const speed = Math.min(DART.maxSpeed, Math.max(DART.minSpeed, (t.speed / this.scale) * DART.throwGain));
     const angle = Math.atan2(t.dy, t.dx);
+    this.throwAngle = angle;
+    this.armAngle = angle;
+    this.throwAnim = 1;
+    this.reload = 0.28;
     if (this.multiArmed) {
       this.multiArmed = false;
       this.multiCharge = 0;
@@ -337,8 +378,9 @@ export class Game {
   };
 
   private spawnDart(angle: number, speed: number, owner: DartOwner) {
-    const x = this.playerX + Math.cos(angle) * 30;
-    const y = this.playerY - 30 + Math.sin(angle) * 30;
+    const h = this.hand(this.throwAngle, 1.18);
+    const x = h.x + Math.cos(angle) * 12;
+    const y = h.y + Math.sin(angle) * 12;
     this.darts.push({ x, y, px: x, py: y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, owner, angle, dropped: 0 });
   }
 
@@ -359,6 +401,7 @@ export class Game {
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2);
     this.shake = Math.max(0, this.shake - dt * 30);
     this.invuln = Math.max(0, this.invuln - dt);
+    this.updateArm(dt);
     if (this.banner) {
       this.banner.life -= dt;
       if (this.banner.life <= 0) this.banner = null;
@@ -395,6 +438,18 @@ export class Game {
         this.sendStats();
       }
     }
+  }
+
+  private updateArm(dt: number) {
+    this.throwAnim = Math.max(0, this.throwAnim - dt / 0.3);
+    this.reload = Math.max(0, this.reload - dt);
+    const aim = this.input.aim;
+    let target = this.skin.def.restAngle + Math.sin(this.time * 2) * 0.06;
+    if (aim && this.active && Math.hypot(aim.dx, aim.dy) > 12) target = Math.atan2(aim.dy, aim.dx);
+    else if (this.throwAnim > 0) target = this.throwAngle;
+    let diff = target - this.armAngle;
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+    this.armAngle += diff * Math.min(1, dt * 18);
   }
 
   private spawnMonster() {

@@ -10,7 +10,9 @@
     "test": "vitest run",
     "netlify:dev": "netlify dev",
     "deploy": "netlify deploy --build --prod",
-    "deploy:preview": "netlify deploy --build"
+    "deploy:preview": "netlify deploy --build",
+    "og:image": "./scripts/render-og-image.sh",
+    "icons": "./scripts/render-icons.sh"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.13",

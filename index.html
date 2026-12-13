@@ -8,7 +8,33 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <title>Dart the Monsters</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>" />
+    <meta name="description" content="Swipe to throw darts at waves of hungry little monsters before they reach you. Play solo, or link two phones for co-op over WebRTC." />
+    <link rel="canonical" href="%SITE_URL%/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Dart the Monsters" />
+    <meta property="og:title" content="Dart the Monsters" />
+    <meta property="og:description" content="Swipe to throw darts at waves of hungry little monsters. Play solo, or link two phones and let your darts fly across both screens." />
+    <meta property="og:url" content="%SITE_URL%/" />
+    <meta property="og:image" content="%SITE_URL%/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Dart the Monsters: a player throws a fan of darts at colorful cartoon monsters marching down a grassy field." />
+    <meta property="og:locale" content="en_US" />
+
+    <!-- Twitter / X -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Dart the Monsters" />
+    <meta name="twitter:description" content="Swipe to throw darts at waves of hungry little monsters. Solo, or co-op on two phones." />
+    <meta name="twitter:image" content="%SITE_URL%/og-image.png" />
+    <meta name="twitter:image:alt" content="A player throws a fan of darts at colorful cartoon monsters." />
+    <meta name="apple-mobile-web-app-title" content="Dart Monsters" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   </head>
   <body>
     <canvas id="game"></canvas>
@@ -26,10 +52,36 @@
       <section id="screen-menu" class="screen">
         <h1>Dart<br /><small>the</small> Monsters</h1>
         <p class="best">Best: <b id="menu-best">0</b></p>
+        <div id="skin-picker" class="skins" role="radiogroup" aria-label="Player skin"></div>
         <button id="btn-solo" class="primary">Play solo</button>
         <button id="btn-host">Host 2-player</button>
         <button id="btn-join-open">Join a game</button>
+        <button id="btn-hall">Hall of fame</button>
+        <button id="btn-install" class="install hidden">Install app</button>
+        <p id="ios-install" class="hint hidden">Install: tap <b>Share</b> then <b>Add to Home Screen</b>.</p>
         <p class="hint">Swipe to throw darts. Faster swipes fly farther.</p>
+      </section>
+
+      <section id="screen-name" class="screen hidden">
+        <h2>Who's playing?</h2>
+        <p class="hint">Your name goes in the monster killers hall of fame.</p>
+        <form id="name-form" novalidate>
+          <div class="namerow">
+            <input id="player-name" maxlength="20" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="go" aria-describedby="name-error" />
+            <button type="button" id="btn-reroll" aria-label="Pick a random name" title="Random name">🎲</button>
+          </div>
+          <p id="name-error" class="error" role="alert"></p>
+          <button type="submit" class="primary">Start</button>
+        </form>
+        <button class="back">Back</button>
+      </section>
+
+      <section id="screen-hall" class="screen hidden">
+        <h2>Hall of fame</h2>
+        <p class="hint">The top 100 monster killers</p>
+        <p id="hall-status" class="status"></p>
+        <ol id="hall-list" class="hall"></ol>
+        <button class="back">Back</button>
       </section>
 
       <section id="screen-host" class="screen hidden">
@@ -75,7 +127,9 @@
         <p id="over-high" class="newhigh hidden">New high score!</p>
         <p class="best">Best: <b id="over-best">0</b></p>
         <p id="over-partner" class="hint"></p>
+        <p id="over-hall" class="status"></p>
         <button id="btn-again" class="primary">Play again</button>
+        <button id="btn-over-hall" class="hidden">Hall of fame</button>
         <button id="btn-menu">Menu</button>
       </section>
     </div>

@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="260" viewBox="0 0 240 260">
+  <defs>
+    <linearGradient id="cloak" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3c9a56"/>
+      <stop offset="0.55" stop-color="#2a7a43"/>
+      <stop offset="1" stop-color="#1c5631"/>
+    </linearGradient>
+    <linearGradient id="cloakSide" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#0d2e18" stop-opacity="0.55"/>
+      <stop offset="0.22" stop-color="#0d2e18" stop-opacity="0"/>
+      <stop offset="0.72" stop-color="#0d2e18" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0d2e18" stop-opacity="0.6"/>
+    </linearGradient>
+    <radialGradient id="hood" cx="0.38" cy="0.3" r="0.75">
+      <stop offset="0" stop-color="#4fb56b"/>
+      <stop offset="0.6" stop-color="#2f8a4a"/>
+      <stop offset="1" stop-color="#1d5c33"/>
+    </radialGradient>
+    <linearGradient id="mantle" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5a3a1f"/>
+      <stop offset="1" stop-color="#3f2713"/>
+    </linearGradient>
+    <linearGradient id="leather" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#6b3f1d"/>
+      <stop offset="0.45" stop-color="#9a5f2e"/>
+      <stop offset="1" stop-color="#5a3317"/>
+    </linearGradient>
+    <linearGradient id="boot" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6e4526"/>
+      <stop offset="1" stop-color="#3b2312"/>
+    </linearGradient>
+    <linearGradient id="sleeve" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#1d5c33"/>
+      <stop offset="0.5" stop-color="#2f8a4a"/>
+      <stop offset="1" stop-color="#1d5c33"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#13281a" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- boots peeking under the hem -->
+    <path d="M84 222 q-2 22 4 28 q14 6 26 0 q4 -12 0 -28 z" fill="url(#boot)"/>
+    <path d="M126 222 q-4 16 0 28 q12 6 26 0 q6 -6 4 -28 z" fill="url(#boot)"/>
+    <!-- left arm hanging at the side -->
+    <path d="M70 116 q-16 30 -18 70 q8 8 20 2 q2 -36 14 -62 z" fill="url(#sleeve)"/>
+    <path d="M51 182 q-2 12 3 18 q10 4 18 -2 q2 -8 0 -18 z" fill="url(#leather)"/>
+    <circle cx="61" cy="205" r="10" fill="#8a5a33"/>
+    <!-- cloak -->
+    <path d="M80 104 C62 140 54 190 50 230 l12 -6 l10 9 l12 -8 l12 9 l12 -8 l12 9 l12 -9 l12 8 l12 -9 l12 8 l12 -7 l10 6 C186 190 178 140 160 104 Z" fill="url(#cloak)"/>
+  </g>
+  <!-- cloak shading and folds -->
+  <path d="M80 104 C62 140 54 190 50 230 l12 -6 l10 9 l12 -8 l12 9 l12 -8 l12 9 l12 -9 l12 8 l12 -9 l12 8 l12 -7 l10 6 C186 190 178 140 160 104 Z" fill="url(#cloakSide)"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M100 130 q-8 50 -14 96" stroke="#0d2e18" stroke-opacity="0.35" stroke-width="4"/>
+    <path d="M121 136 q1 50 -1 92" stroke="#0d2e18" stroke-opacity="0.3" stroke-width="4"/>
+    <path d="M142 130 q8 50 12 96" stroke="#0d2e18" stroke-opacity="0.35" stroke-width="4"/>
+    <path d="M92 134 q-6 46 -11 88" stroke="#7fd497" stroke-opacity="0.35" stroke-width="2.5"/>
+    <path d="M131 136 q4 46 4 90" stroke="#7fd497" stroke-opacity="0.25" stroke-width="2.5"/>
+    <path d="M58 220 l12 -5 l10 8 l12 -7 l12 8 l12 -7 l12 8 l12 -8 l12 7 l12 -8 l12 7 l12 -6" stroke="#c9a227" stroke-opacity="0.7" stroke-width="2.5"/>
+  </g>
+  <!-- quiver strapped across the back -->
+  <g transform="rotate(22 150 120)" stroke="#13281a" stroke-width="5" stroke-linejoin="round">
+    <!-- darts sticking out -->
+    <g stroke-width="3">
+      <line x1="140" y1="66" x2="140" y2="34" stroke="#cbd5e1"/>
+      <line x1="151" y1="66" x2="152" y2="26" stroke="#cbd5e1"/>
+      <line x1="162" y1="66" x2="164" y2="36" stroke="#cbd5e1"/>
+    </g>
+    <path d="M140 38 l-8 -14 l8 4 l8 -4 z" fill="#ef4444" stroke-width="3"/>
+    <path d="M152 30 l-8 -14 l8 4 l8 -4 z" fill="#fbbf24" stroke-width="3"/>
+    <path d="M164 40 l-8 -14 l8 4 l8 -4 z" fill="#ef4444" stroke-width="3"/>
+    <rect x="130" y="62" width="44" height="112" rx="12" fill="url(#leather)"/>
+    <rect x="128" y="60" width="48" height="16" rx="6" fill="#4a2a12"/>
+    <rect x="128" y="146" width="48" height="12" rx="5" fill="#4a2a12"/>
+  </g>
+  <g transform="rotate(22 150 120)" fill="none">
+    <path d="M138 82 v62" stroke="#e8c48a" stroke-opacity="0.6" stroke-width="2" stroke-dasharray="5 5"/>
+    <path d="M166 82 v62" stroke="#e8c48a" stroke-opacity="0.6" stroke-width="2" stroke-dasharray="5 5"/>
+    <path d="M146 84 q2 30 0 58" stroke="#ffffff" stroke-opacity="0.22" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <!-- strap from right shoulder to left hip -->
+  <path d="M162 108 L76 196" stroke="#13281a" stroke-width="15" stroke-linecap="round"/>
+  <path d="M162 108 L76 196" stroke="#7a4a22" stroke-width="9" stroke-linecap="round"/>
+  <path d="M159 112 L80 192" stroke="#b07a44" stroke-width="2" stroke-opacity="0.8"/>
+  <rect x="101" y="146" width="18" height="16" rx="3" transform="rotate(-45 110 154)" fill="#e2b13c" stroke="#13281a" stroke-width="3.5"/>
+  <rect x="106" y="151" width="8" height="6" rx="1" transform="rotate(-45 110 154)" fill="#7a4a22"/>
+  <!-- shadow the hood casts on the back -->
+  <ellipse cx="120" cy="128" rx="46" ry="14" fill="#0d2e18" fill-opacity="0.35"/>
+  <!-- leather mantle with scalloped edge -->
+  <path d="M70 108 Q120 84 170 108 Q176 120 168 130 q-8 -6 -16 2 q-8 -8 -16 0 q-8 -8 -16 0 q-8 -8 -16 0 q-8 -8 -16 0 q-8 -8 -16 -2 Q64 120 70 108 Z" fill="url(#mantle)" stroke="#13281a" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M76 112 Q120 92 164 112" fill="none" stroke="#c9a227" stroke-width="2.5" stroke-opacity="0.8"/>
+  <!-- hood -->
+  <path d="M120 40 C150 40 166 62 166 88 C166 112 146 124 120 124 C94 124 74 112 74 88 C74 70 82 56 96 48 C100 36 110 28 124 26 C118 32 116 36 120 40 Z" fill="url(#hood)" stroke="#13281a" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M120 44 C120 70 121 100 120 122" fill="none" stroke="#13281a" stroke-opacity="0.45" stroke-width="3"/>
+  <path d="M120 46 C121 72 122 100 121 120" fill="none" stroke="#e2b13c" stroke-opacity="0.55" stroke-width="1.5" stroke-dasharray="4 4"/>
+  <path d="M86 70 C92 56 104 48 116 46" fill="none" stroke="#a7f3c0" stroke-opacity="0.55" stroke-width="5" stroke-linecap="round"/>
+  <path d="M100 30 C106 28 112 28 118 30" fill="none" stroke="#a7f3c0" stroke-opacity="0.4" stroke-width="3" stroke-linecap="round"/>
+  <path d="M152 100 C146 112 134 118 122 120" fill="none" stroke="#0d2e18" stroke-opacity="0.35" stroke-width="6" stroke-linecap="round"/>
+</svg>

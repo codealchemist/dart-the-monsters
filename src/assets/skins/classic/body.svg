@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="260" viewBox="0 0 240 260">
+  <defs>
+    <radialGradient id="shirt" cx="0.4" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#4f86f7"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </radialGradient>
+    <radialGradient id="skin" cx="0.4" cy="0.35" r="0.75">
+      <stop offset="0" stop-color="#ffe4c7"/>
+      <stop offset="1" stop-color="#eab98d"/>
+    </radialGradient>
+  </defs>
+  <g stroke="#1e2f6b" stroke-width="7" stroke-linejoin="round">
+    <ellipse cx="120" cy="172" rx="72" ry="76" fill="url(#shirt)"/>
+    <path d="M60 140 q-14 30 -10 66" fill="none" stroke-width="22" stroke-linecap="round" stroke="#1e2f6b"/>
+    <path d="M60 140 q-14 30 -10 66" fill="none" stroke-width="12" stroke-linecap="round" stroke="#2f62e6"/>
+  </g>
+  <circle cx="50" cy="210" r="10" fill="url(#skin)" stroke="#b4835a" stroke-width="5"/>
+  <ellipse cx="120" cy="124" rx="40" ry="10" fill="#0b1640" fill-opacity="0.3"/>
+  <rect x="104" y="118" width="32" height="18" rx="8" fill="url(#skin)" stroke="#b4835a" stroke-width="5"/>
+  <circle cx="72" cy="94" r="11" fill="url(#skin)" stroke="#b4835a" stroke-width="5"/>
+  <circle cx="168" cy="94" r="11" fill="url(#skin)" stroke="#b4835a" stroke-width="5"/>
+  <circle cx="120" cy="86" r="48" fill="#5b3a1e" stroke="#3b2312" stroke-width="7"/>
+  <path d="M84 118 q8 8 12 2 q6 8 12 0 q6 8 12 0 q6 8 12 0 q6 8 12 -2" fill="none" stroke="#3b2312" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M90 58 Q104 46 122 46" fill="none" stroke="#8a5a33" stroke-width="6" stroke-linecap="round"/>
+  <path d="M100 80 q10 -6 20 0 M124 72 q10 -6 18 2" fill="none" stroke="#3b2312" stroke-opacity="0.6" stroke-width="3" stroke-linecap="round"/>
+</svg>

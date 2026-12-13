@@ -179,3 +179,43 @@ input {
   font-weight: 600;
   white-space: nowrap;
 }
+
+.skins { display: flex; justify-content: center; gap: 10px; }
+.skin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px 6px;
+  font-size: 13px;
+  border-radius: 14px;
+  width: 92px;
+}
+.skin img { width: 64px; height: 70px; object-fit: contain; }
+.skin[aria-checked='true'] { border-color: #fbbf24; background: rgba(251, 191, 36, 0.14); }
+
+button.install { border-color: #4ade80; color: #bbf7d0; }
+
+.namerow { display: flex; gap: 8px; }
+.namerow input { flex: 1; min-width: 0; font-size: 20px; font-weight: 700; text-align: center; }
+.namerow button { padding: 0 14px; font-size: 24px; }
+#name-form { display: flex; flex-direction: column; gap: 10px; }
+.error { color: #fca5a5; font-size: 14px; min-height: 1.2em; }
+input[aria-invalid='true'] { border-color: #f87171; }
+.hall {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 55vh;
+  overflow-y: auto;
+  text-align: left;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.25);
+}
+.hall li { display: grid; grid-template-columns: 2.6em 1fr auto; gap: 8px; align-items: baseline; padding: 9px 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+.hall li:nth-child(-n + 3) .rank { color: #fde68a; }
+.hall .rank { color: #c4b5fd; font-weight: 800; }
+.hall .who { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hall .pts { font-weight: 800; color: #fde68a; text-align: right; }
+.hall .pts small { display: block; color: #c4b5fd; font-weight: 500; font-size: 11px; }
+.hall li.me { background: rgba(74, 222, 128, 0.15); }

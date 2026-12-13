@@ -1,0 +1,175 @@
+<!doctype html>
+<!-- Source for public/og-image.png (1200x630). Regenerate with: npm run og:image -->
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #1b1033; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1200" height="630"></canvas>
+<script>
+const W = 1200, H = 630;
+const ctx = document.getElementById('c').getContext('2d');
+let seed = 7;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+
+// field
+const bg = ctx.createLinearGradient(0, 0, 0, H);
+bg.addColorStop(0, '#24133f');
+bg.addColorStop(0.25, '#1f3b3a');
+bg.addColorStop(0.7, '#2b5d34');
+bg.addColorStop(1, '#3a7a3c');
+ctx.fillStyle = bg;
+ctx.fillRect(0, 0, W, H);
+
+const vx = 840; // vanishing x for the lanes
+ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+ctx.lineWidth = 2;
+for (let i = -6; i <= 6; i++) {
+  ctx.beginPath();
+  ctx.moveTo(vx + i * 40, 0);
+  ctx.lineTo(vx + i * 170, H);
+  ctx.stroke();
+}
+for (let i = 0; i < 110; i++) {
+  const x = rnd() * W, fy = 0.12 + rnd() * 0.88, y = fy * H, s = 0.5 + fy * 0.9;
+  ctx.strokeStyle = `hsl(${100 + rnd() * 40} 45% ${22 + fy * 14}%)`;
+  ctx.lineWidth = 2.5 * s;
+  ctx.beginPath();
+  for (let j = -1; j <= 1; j++) {
+    ctx.moveTo(x + j * 5 * s, y);
+    ctx.quadraticCurveTo(x + j * 6 * s, y - 8 * s, x + j * 9 * s, y - 16 * s);
+  }
+  ctx.stroke();
+}
+
+function monster(x, y, r, hue, kind, look) {
+  ctx.save();
+  ctx.translate(x, y);
+  const dark = `hsl(${hue} 60% 32%)`;
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(0, r * 0.95, r * 0.9, r * 0.25, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = dark;
+  for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * r * 0.45, r * 0.82, r * 0.25, r * 0.16, 0, 0, Math.PI * 2); ctx.fill(); }
+  if (kind === 'blob') {
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * r * 0.35, -r * 0.75); ctx.lineTo(s * r * 0.6, -r * 1.25); ctx.lineTo(s * r * 0.7, -r * 0.6); ctx.fill(); }
+  } else if (kind === 'fast') {
+    for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(s * r * 0.2, -r * 0.8); ctx.lineTo(s * r * 1.05, -r * 1.15); ctx.lineTo(s * r * 0.75, -r * 0.45); ctx.fill(); }
+  } else {
+    ctx.beginPath();
+    for (let i = -2; i <= 2; i++) { ctx.moveTo(i * r * 0.3 - r * 0.12, -r * 0.85); ctx.lineTo(i * r * 0.3, -r * 1.2); ctx.lineTo(i * r * 0.3 + r * 0.12, -r * 0.85); }
+    ctx.fill();
+  }
+  const g = ctx.createRadialGradient(-r * 0.3, -r * 0.4, r * 0.1, 0, 0, r * 1.1);
+  g.addColorStop(0, `hsl(${hue} 80% 76%)`);
+  g.addColorStop(1, `hsl(${hue} 70% 58%)`);
+  ctx.fillStyle = g; ctx.strokeStyle = dark; ctx.lineWidth = r * 0.08;
+  ctx.beginPath(); ctx.ellipse(0, 0, r, r, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  const eyes = kind === 'fast' ? [0] : [-1, 1];
+  for (const s of eyes) {
+    const ex = s * r * 0.33, ey = -r * 0.2, er = r * (kind === 'fast' ? 0.34 : 0.24);
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex, ey, er, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#1a1028'; ctx.beginPath(); ctx.arc(ex + look[0] * er * 0.45, ey + look[1] * er * 0.45, er * 0.5, 0, Math.PI * 2); ctx.fill();
+  }
+  const open = 0.28;
+  ctx.fillStyle = '#3b0d1e'; ctx.beginPath(); ctx.ellipse(0, r * 0.35, r * 0.4, r * open * 1.6, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#fff';
+  for (const tx of [-0.2, 0.2]) { ctx.beginPath(); ctx.moveTo(r * (tx - 0.08), r * (0.35 - open * 1.2)); ctx.lineTo(r * tx, r * (0.35 - open * 1.2 + 0.14)); ctx.lineTo(r * (tx + 0.08), r * (0.35 - open * 1.2)); ctx.fill(); }
+  ctx.restore();
+}
+
+function dart(x, y, angle, trail, color) {
+  const L = 54;
+  ctx.save();
+  ctx.translate(x, y); ctx.rotate(angle);
+  const g = ctx.createLinearGradient(-L - trail, 0, -L, 0);
+  g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,0.45)');
+  ctx.strokeStyle = g; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-L - trail, 0); ctx.lineTo(-L, 0); ctx.stroke();
+  ctx.strokeStyle = '#d6d3d1'; ctx.lineWidth = 4.5; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(-6, 0); ctx.stroke();
+  ctx.fillStyle = '#57534e'; ctx.fillRect(-L * 0.55, -4, L * 0.35, 8);
+  ctx.fillStyle = '#e7e5e4'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-12, -4); ctx.lineTo(-12, 4); ctx.fill();
+  ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(-L + 15, 0); ctx.lineTo(-L - 3, -12); ctx.lineTo(-L - 6, 0); ctx.lineTo(-L - 3, 12); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+
+function burst(x, y, color) {
+  for (let i = 0; i < 26; i++) {
+    const a = rnd() * Math.PI * 2, d = 20 + rnd() * 55;
+    ctx.globalAlpha = 0.4 + rnd() * 0.6;
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(x + Math.cos(a) * d, y + Math.sin(a) * d, 3 + rnd() * 6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// player at bottom right, monsters coming down toward him
+const px = 880, py = 560;
+const look = (x, y) => { const dx = px - x, dy = py - y, l = Math.hypot(dx, dy); return [dx / l, dy / l]; };
+const mons = [
+  [700, 95, 26, 150, 'blob'], [1010, 80, 24, 200, 'blob'], [1130, 170, 30, 10, 'fast'],
+  [620, 230, 38, 280, 'tank'], [930, 260, 44, 120, 'blob'], [1090, 360, 40, 25, 'fast'],
+];
+for (const [x, y, r, h, k] of mons) monster(x, y, r, h, k, look(x, y));
+burst(780, 175, 'hsl(180 75% 65%)');
+
+// multi-dart fan flying up from the player
+for (let i = 0; i < 5; i++) {
+  const a = -Math.PI / 2 + (i - 2) * 0.22;
+  const d = 210 + Math.abs(i - 2) * 25;
+  dart(px + Math.cos(a) * d, py - 30 + Math.sin(a) * d, a, 120, '#ef4444');
+}
+dart(1040, 300, -1.1, 160, '#38bdf8');
+
+// player (seen from behind)
+const glow = ctx.createRadialGradient(px, py, 10, px, py, 110);
+glow.addColorStop(0, 'rgba(251,191,36,0.5)'); glow.addColorStop(1, 'rgba(251,191,36,0)');
+ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(px, py, 110, 0, Math.PI * 2); ctx.fill();
+ctx.fillStyle = '#2563eb'; ctx.strokeStyle = '#1e3a8a'; ctx.lineWidth = 5;
+ctx.beginPath(); ctx.ellipse(px, py + 34, 46, 50, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#fcd9b6'; ctx.strokeStyle = '#b4835a';
+ctx.beginPath(); ctx.arc(px, py - 22, 32, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+ctx.fillStyle = '#5b3a1e'; ctx.beginPath(); ctx.arc(px, py - 19, 32, Math.PI * 0.05, Math.PI * 0.95, true); ctx.fill();
+
+// fog at the top, dark wash behind the text
+const fog = ctx.createLinearGradient(0, 0, 0, 120);
+fog.addColorStop(0, 'rgba(36,19,63,0.95)'); fog.addColorStop(1, 'rgba(36,19,63,0)');
+ctx.fillStyle = fog; ctx.fillRect(0, 0, W, 120);
+const wash = ctx.createLinearGradient(0, 0, 620, 0);
+wash.addColorStop(0, 'rgba(20,10,40,0.82)'); wash.addColorStop(0.75, 'rgba(20,10,40,0.45)'); wash.addColorStop(1, 'rgba(20,10,40,0)');
+ctx.fillStyle = wash; ctx.fillRect(0, 0, 640, H);
+
+// title
+const font = (w, s) => `${w} ${s}px system-ui, -apple-system, "Helvetica Neue", sans-serif`;
+ctx.textBaseline = 'alphabetic';
+ctx.textAlign = 'left';
+function title(text, x, y, size) {
+  ctx.font = font(900, size);
+  ctx.fillStyle = '#b45309'; ctx.fillText(text, x, y + size * 0.08);
+  ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 10;
+  ctx.fillStyle = '#fde68a'; ctx.fillText(text, x, y);
+  ctx.shadowColor = 'transparent';
+}
+title('Dart', 70, 205, 130);
+ctx.font = font(800, 54); ctx.fillStyle = '#f5f3ff'; ctx.fillText('the', 74, 272);
+title('Monsters', 70, 380, 130);
+
+ctx.font = font(600, 30); ctx.fillStyle = '#e9d5ff';
+ctx.fillText('Swipe to throw. Survive the waves.', 74, 448);
+ctx.fillText('Solo, or with a friend on two phones.', 74, 490);
+
+// pill badges
+let bx = 74;
+for (const [label, c] of [['📱 Mobile browser', '#fbbf24'], ['⚡ 2-player WebRTC', '#7dd3fc']]) {
+  ctx.font = font(700, 22);
+  const w = ctx.measureText(label).width + 36;
+  ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.strokeStyle = c; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(bx, 528, w, 46, 23); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = c; ctx.fillText(label, bx + 18, 559);
+  bx += w + 14;
+}
+</script>
+</body>
+</html>

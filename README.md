@@ -18,6 +18,32 @@ misty top of the screen toward you; swipe to throw darts at them.
   armored tanks with 3 HP.
 - Your high score is saved in `localStorage`.
 
+## Hall of fame (solo)
+
+Before a solo game you choose a name. It starts as a random animal name like
+"Fruity Tiger" or "Brave Worm"; the word lists are in `shared/names.ts`. Your name is
+saved in `localStorage` for next time. At game over the score goes to the top-100
+hall of fame.
+
+- `shared/player-name.ts` holds the name rules: 2–20 characters; letters from any
+  script, digits, spaces and `- ' . _`; no links. The browser uses them for instant
+  feedback, and the function enforces them.
+- `shared/hall-of-fame.ts` checks each score: integers only, and no more than the
+  game could possibly award by that wave (a sum assuming every monster was a tank).
+  It also keeps one row per name (case-insensitive) with that player's best score.
+  Only the top 100 are kept, so lower scores rotate out as better ones arrive.
+- `netlify/functions/scores.mts` (`GET`/`POST /api/scores`) stores the board as one
+  Netlify Blob. Writes are conditional on the blob's ETag and retried, so scores
+  submitted at the same moment aren't lost. Netlify's built-in limiter allows
+  20 requests per minute per IP, so no IP addresses are stored.
+- If a score can't be sent (for example, offline in the installed app), it's kept and
+  sent the next time the game is online.
+- These checks stop malformed and impossible scores, but not a determined cheater
+  sending plausible numbers. That would need the game to run on the server.
+
+`npm run dev` and `npm run preview` serve both APIs from memory, so the local board
+resets when the server restarts.
+
 ## Multiplayer (2 phones, WebRTC)
 
 1. Player 1 taps **Host 2-player** and picks a layout:
@@ -63,6 +89,55 @@ Both use the Netlify CLI (`npm i -g netlify-cli`). The first run asks you to log
 and to link or create a site. To do that up front, run `netlify login` and then
 `netlify link` or `netlify init`. Netlify Blobs needs no configuration when it runs
 on Netlify.
+
+## Installing (PWA)
+
+The game can be installed and runs offline.
+
+- `public/manifest.webmanifest` describes the installed app: fullscreen, portrait,
+  with regular and maskable icons.
+- The build generates `dist/sw.js` from `pwa/sw.js` and lists every built file in it
+  for precaching. Its cache name is a hash of those files and of the template, so
+  each deploy gets a fresh cache and old ones are deleted.
+- Page loads are network-first, so a new deploy shows up right away, with the cached
+  copy used when offline. Assets are served from the cache first. `/api/*`
+  (signaling) is never cached.
+- The menu shows an **Install app** button in browsers that support install prompts
+  (Chrome, Edge, Samsung Internet). On iPhone and iPad it shows how to use
+  Share → Add to Home Screen instead.
+- The worker is registered only in production builds. To try it locally, run
+  `npm run build && npm run preview`.
+
+Icons are drawn by `scripts/icon.html`. Regenerate them with `npm run icons` (needs
+Google Chrome and ImageMagick).
+
+## Player skins
+
+A skin is a set of images, not drawing code. Each one has a body seen from behind and
+a separate throwing arm that rotates around the shoulder. The game animates them
+itself: the arm follows your aim, pulls back while you drag, and snaps forward on a
+throw. The player also leans into throws, breathes while idle, shakes when hurt, and
+holds a dart that reappears after each throw.
+
+To add a skin:
+
+1. Put `body` and `arm` images (SVG or transparent PNG) in `src/assets/skins/<id>/`.
+   The arm must point to the right, with the shoulder joint near its left end.
+2. Add an entry to `SKINS` in `src/game/skins/index.ts` with the image sizes, the
+   body anchor and shoulder points, the arm pivot and hand points, and a scale (world
+   units per image pixel; the screen is 1000 units tall).
+
+The skin picker on the menu lists every entry, and the choice is saved in
+`localStorage`. Images are rasterized once at their on-screen size, so SVGs stay
+crisp and cost nothing per frame.
+
+## Share image and meta tags
+
+`index.html` has Open Graph and Twitter card tags. Share crawlers need absolute URLs,
+so the build replaces `%SITE_URL%` with Netlify's `URL` in production, or with
+`DEPLOY_PRIME_URL` in other contexts. Set `SITE_URL` to override either one. The image
+is `public/og-image.png` (1200×630). It's drawn by `scripts/og-image.html`; after
+editing that file, regenerate the image with `npm run og:image` (needs Google Chrome).
 
 ## Layout
 

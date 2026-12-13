@@ -346,46 +346,70 @@ function drawPlayer(ctx: Ctx, g: Game) {
     ctx.fill();
   }
 
-  // aim preview
+  // aim preview from the hand
   const aim = g.input.aim;
   if (aim && Math.hypot(aim.dx, aim.dy) > 12 && g.active) {
     const a = Math.atan2(aim.dy, aim.dx);
+    const h = g.hand(a, 1);
     const spreads = g.multiArmed ? [-0.5, -0.25, 0, 0.25, 0.5] : [0];
     ctx.setLineDash([8, 10]);
     ctx.lineWidth = 3;
     ctx.strokeStyle = g.multiArmed ? 'rgba(251,191,36,0.5)' : 'rgba(255,255,255,0.4)';
     for (const s of spreads) {
       ctx.beginPath();
-      ctx.moveTo(x, y - 30);
-      ctx.lineTo(x + Math.cos(a + s) * 220, y - 30 + Math.sin(a + s) * 220);
+      ctx.moveTo(h.x, h.y);
+      ctx.lineTo(h.x + Math.cos(a + s) * 220, h.y + Math.sin(a + s) * 220);
       ctx.stroke();
     }
     ctx.setLineDash([]);
   }
 
+  const def = g.skin.def;
+  const k = g.dpr * g.scale;
+  const body = g.skin.bitmap('body', k);
+  const arm = g.skin.bitmap('arm', k);
+  const bw = def.body.w * def.scale;
+  const bh = def.body.h * def.scale;
+  const feetY = y + (def.body.h - def.body.anchorY) * def.scale - 8;
+
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
   ctx.beginPath();
-  ctx.ellipse(x, y + 52, 40, 11, 0, 0, Math.PI * 2);
+  ctx.ellipse(x, feetY, bw * 0.4, 11, 0, 0, Math.PI * 2);
   ctx.fill();
-  // body
-  ctx.fillStyle = '#2563eb';
-  ctx.strokeStyle = '#1e3a8a';
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.ellipse(x, y + 20, 32, 34, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  // head (seen from behind, looking up the field)
-  ctx.fillStyle = '#fcd9b6';
-  ctx.strokeStyle = '#b4835a';
-  ctx.beginPath();
-  ctx.arc(x, y - 18, 22, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#5b3a1e';
-  ctx.beginPath();
-  ctx.arc(x, y - 16, 22, Math.PI * 0.05, Math.PI * 0.95, true);
-  ctx.fill();
+
+  ctx.save();
+  // hurt shake, idle breathing and a lean into each throw
+  if (g.hurtFlash > 0.2) ctx.translate((Math.random() - 0.5) * 4 * g.hurtFlash, 0);
+  const lean = g.throwAnim * Math.cos(g.armAngle) * 0.12;
+  const breathe = 1 + Math.sin(g.time * 2.4) * 0.015;
+  ctx.translate(x, feetY);
+  ctx.rotate(lean);
+  ctx.scale(1 / breathe, breathe);
+  ctx.translate(-x, -feetY);
+
+  if (body && arm) {
+    ctx.drawImage(body, x - def.body.anchorX * def.scale, y - def.body.anchorY * def.scale, bw, bh);
+    if (g.reload <= 0 && g.active) {
+      const h = g.hand();
+      const a = g.armAngle;
+      drawDart(ctx, {
+        x: h.x + Math.cos(a) * 20, y: h.y + Math.sin(a) * 20, px: 0, py: 0, vx: 0, vy: 0,
+        owner: 'me', angle: a, dropped: 0,
+      });
+    }
+    const s = g.shoulder;
+    const ext = (g.armExtend - 1) * (def.arm.handX - def.arm.pivotX) * def.scale;
+    ctx.translate(s.x, s.y);
+    ctx.rotate(g.armAngle);
+    ctx.drawImage(arm, ext - def.arm.pivotX * def.scale, -def.arm.pivotY * def.scale, def.arm.w * def.scale, def.arm.h * def.scale);
+  } else {
+    // images still loading
+    ctx.fillStyle = '#2563eb';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 32, 40, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function drawHud(ctx: Ctx, g: Game) {

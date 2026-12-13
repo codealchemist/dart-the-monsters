@@ -11,3 +11,13 @@ export function submitScore(score: number): boolean {
   localStorage.setItem(KEY, String(Math.floor(score)));
   return true;
 }
+
+const NAME_KEY = 'dart-the-monsters:player-name';
+
+export function getPlayerName(): string | null {
+  return localStorage.getItem(NAME_KEY);
+}
+
+export function setPlayerName(name: string) {
+  localStorage.setItem(NAME_KEY, name);
+}

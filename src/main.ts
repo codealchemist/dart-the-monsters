@@ -4,11 +4,17 @@ import { sfx } from './game/audio.ts';
 import { Game, type Partner } from './game/Game.ts';
 import { linkedEdge, type LinkConfig, type NetMsg } from './net/link.ts';
 import { hostRoom, joinRoom, parseRoom, type Connection, type HostSession } from './net/peer.ts';
-import { getBest } from './storage.ts';
+import { getSkinId, setSkinId, SKINS } from './game/skins/index.ts';
+import { setupPwa } from './pwa.ts';
+import { flushPendingScore, fetchHall, submitScore } from './net/scores.ts';
+import { getBest, getPlayerName, setPlayerName } from './storage.ts';
+import { randomPlayerName } from '../shared/names.ts';
+import { nameKey, validatePlayerName } from '../shared/player-name.ts';
+import type { HallEntry } from '../shared/hall-of-fame.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const screens = ['menu', 'host', 'join', 'over'] as const;
+const screens = ['menu', 'name', 'hall', 'host', 'join', 'over'] as const;
 type Screen = (typeof screens)[number];
 
 const overlay = $('overlay');
@@ -28,6 +34,7 @@ const game = new Game($<HTMLCanvasElement>('game'), {
     $('over-high').classList.toggle('hidden', !newHigh);
     updateOverButtons();
     show('over');
+    void reportSoloScore(score, game.wave);
   },
   onAllOver() {
     updateOverButtons();
@@ -140,9 +147,137 @@ function updateOverButtons() {
 
 // ------------------------------------------------------------------ menu
 
+function renderSkinPicker() {
+  const picker = $('skin-picker');
+  const current = getSkinId();
+  picker.replaceChildren(
+    ...SKINS.map((skin) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'skin';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(skin.id === current));
+      const img = document.createElement('img');
+      img.src = skin.body.src;
+      img.alt = '';
+      const label = document.createElement('span');
+      label.textContent = skin.name;
+      b.append(img, label);
+      b.onclick = () => {
+        setSkinId(skin.id);
+        game.setSkin(skin.id);
+        renderSkinPicker();
+      };
+      return b;
+    }),
+  );
+}
+renderSkinPicker();
+
 $('btn-solo').onclick = () => {
   leaveMultiplayer();
+  const input = $<HTMLInputElement>('player-name');
+  input.value = getPlayerName() ?? randomPlayerName();
+  setNameError('');
+  show('name');
+};
+
+// ------------------------------------------------------------------ player name (solo)
+
+function setNameError(msg: string) {
+  $('name-error').textContent = msg;
+  $('player-name').setAttribute('aria-invalid', String(!!msg));
+}
+
+$('player-name').addEventListener('input', () => {
+  const v = $<HTMLInputElement>('player-name').value;
+  // validate as they type, but don't nag about length until they've typed something
+  const r = validatePlayerName(v);
+  setNameError(!r.ok && v.trim().length >= 2 ? r.error : '');
+});
+
+$('btn-reroll').onclick = () => {
+  $<HTMLInputElement>('player-name').value = randomPlayerName();
+  setNameError('');
+};
+
+$('name-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = $<HTMLInputElement>('player-name');
+  const r = validatePlayerName(input.value);
+  if (!r.ok) {
+    setNameError(r.error);
+    input.focus();
+    return;
+  }
+  input.value = r.name;
+  setPlayerName(r.name);
   void startGame(null, null);
+});
+
+// ------------------------------------------------------------------ hall of fame
+
+async function reportSoloScore(score: number, wave: number) {
+  const status = $('over-hall');
+  const hallBtn = $('btn-over-hall');
+  status.textContent = '';
+  hallBtn.classList.add('hidden');
+  const name = getPlayerName();
+  if (conn || !name || score < 1) return;
+  status.textContent = 'Saving to the hall of fame…';
+  try {
+    const { rank } = await submitScore(name, score, wave);
+    status.textContent = rank ? `${name} is #${rank} in the hall of fame!` : `Not in the top 100 this time, ${name}.`;
+  } catch (e) {
+    status.textContent = (e as { permanent?: boolean }).permanent
+      ? (e as Error).message
+      : "Couldn't reach the hall of fame. Your score will be sent next time you're online.";
+  }
+  hallBtn.classList.remove('hidden');
+}
+
+function renderHall(entries: HallEntry[]) {
+  const me = getPlayerName();
+  const list = $('hall-list');
+  list.replaceChildren(
+    ...entries.map((e, i) => {
+      const li = document.createElement('li');
+      if (me && nameKey(me) === nameKey(e.name)) li.className = 'me';
+      const rank = document.createElement('span');
+      rank.className = 'rank';
+      rank.textContent = `${i + 1}`;
+      const who = document.createElement('span');
+      who.className = 'who';
+      who.textContent = e.name; // textContent: names are user input
+      const pts = document.createElement('span');
+      pts.className = 'pts';
+      pts.textContent = e.score.toLocaleString();
+      const wave = document.createElement('small');
+      wave.textContent = `wave ${e.wave}`;
+      pts.append(wave);
+      li.append(rank, who, pts);
+      return li;
+    }),
+  );
+  $('hall-status').textContent = entries.length ? '' : 'No scores yet. Be the first!';
+}
+
+async function openHall() {
+  show('hall');
+  $('hall-list').replaceChildren();
+  $('hall-status').textContent = 'Loading…';
+  try {
+    renderHall(await fetchHall());
+    $('hall-list').querySelector('.me')?.scrollIntoView({ block: 'center' });
+  } catch {
+    $('hall-status').textContent = "Couldn't load the hall of fame. Check your connection.";
+  }
+}
+
+$('btn-hall').onclick = () => void openHall();
+$('btn-over-hall').onclick = () => {
+  game.stop();
+  void openHall();
 };
 
 $('btn-host').onclick = () => {
@@ -281,6 +416,10 @@ btnMulti.addEventListener('pointerdown', (e) => {
 });
 
 // ------------------------------------------------------------------ boot
+
+setupPwa($<HTMLButtonElement>('btn-install'), $('ios-install'));
+void flushPendingScore();
+window.addEventListener('online', () => void flushPendingScore());
 
 const params = new URLSearchParams(location.search);
 const deepLink = params.get('join');
