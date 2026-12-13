@@ -57,12 +57,12 @@
     <div id="overlay">
       <section id="screen-menu" class="screen">
         <h1>Dart<br /><small>the</small> Monsters</h1>
-        <p class="best">Best: <b id="menu-best">0</b> <span class="sep">·</span> <span class="coin" aria-hidden="true"></span><b id="menu-coins">0</b> <span class="sr-only">dart coins</span></p>
+        <p class="best">Best: <b id="menu-best">0</b> <span class="coins" title="Dart coins"><span class="coin" aria-hidden="true"></span><b id="menu-coins">0</b><span class="sr-only"> dart coins</span></span></p>
         <div id="skin-picker" class="skins" role="radiogroup" aria-label="Player skin"></div>
         <button id="btn-solo" class="primary">Play solo</button>
         <button id="btn-host">Host 2-player</button>
         <button id="btn-join-open">Join a game</button>
-        <button id="btn-shop" class="shop-btn">Shop <span class="coin" aria-hidden="true"></span><b id="shop-btn-coins">0</b></button>
+        <button id="btn-shop" class="shop-btn">Shop</button>
         <button id="btn-hall">Hall of fame</button>
         <button id="btn-install" class="install hidden">Install app</button>
         <p id="ios-install" class="hint hidden">Install: tap <b>Share</b> then <b>Add to Home Screen</b>.</p>
@@ -103,12 +103,12 @@
         <h1>Dart<br /><small>the</small> Monsters</h1>
         <div class="panel">
           <h2>Shop</h2>
-          <p class="wallet"><span class="coin" aria-hidden="true"></span><b id="shop-coins">0</b> dart coins</p>
-          <p class="prompt">Clearing a wave pays its points × the wave number: wave 5 with 800 points pays 4,000. Upgrades are yours for good.</p>
+          <p class="wallet"><span class="coins big"><span class="coin" aria-hidden="true"></span><b id="shop-coins">0</b></span> <span class="wallet-label">dart coins</span></p>
+          <p class="prompt">Clearing a wave pays its points × the wave number: 800 points in wave 5 pay 4,000. Upgrades are yours for good.</p>
           <ul id="shop-list" class="shop"></ul>
           <p id="shop-status" class="status" role="status"></p>
         </div>
-        <button class="back">Back</button>
+        <button id="btn-shop-back" class="back">Back</button>
       </section>
 
       <section id="screen-host" class="screen hidden">
@@ -163,6 +163,7 @@
         <p id="over-partner" class="hint"></p>
         <p id="over-hall" class="status"></p>
         <button id="btn-again" class="primary">Play again</button>
+        <button id="btn-over-shop" class="shop-btn">Spend coins in the shop</button>
         <button id="btn-over-hall" class="hidden">Hall of fame</button>
         <button id="btn-menu">Menu</button>
       </section>

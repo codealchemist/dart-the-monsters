@@ -18,8 +18,9 @@ import { ARM, armExtend, armTarget, skinHand, skinShoulder, stepArm } from './sk
 import { getSkinId, LoadedSkin, skinById } from './skins/index.ts';
 import { findHit, persp } from './hit.ts';
 import { abilitiesUpgraded, recordWaveCleared } from './progress.ts';
-import { activeBadges, addCoins, coinsForWave, ENHANCED, formatCoins, getTiers, playerStats, type Badge, type Tiers } from './upgrades.ts';
+import { activeBadges, addCoins, coinsForWave, ENHANCED, getTiers, playerStats, type Badge, type Tiers } from './upgrades.ts';
 import { render } from './render.ts';
+import { bothDone, buildReport, stepReport, type News, type WaveReport } from './report.ts';
 import { BLAST_LIFE, type Blast, type Dart, type DartOwner, type FloatText, type Monster, type Particle } from './types.ts';
 import { KIND_STATS, pickKind, spawnTimes, waveConfig, type WaveConfig } from './waves.ts';
 
@@ -47,7 +48,7 @@ export interface GameEvents {
   onFrame(game: Game): void;
 }
 
-export type GameState = 'idle' | 'intermission' | 'playing' | 'waiting' | 'over';
+export type GameState = 'idle' | 'results' | 'intermission' | 'playing' | 'waiting' | 'over';
 
 /** Perspective: things near the top (far away) are drawn smaller. */
 
@@ -98,6 +99,10 @@ export class Game {
   coinsEarned = 0;
   /** points scored since the current wave started (kills, assists, the clear bonus): pays its coins */
   private waveScore = 0;
+  /** monsters this player killed in the current wave */
+  private waveKills = 0;
+  /** the results between waves, while state is 'results' */
+  report: WaveReport | null = null;
   blasts: Blast[] = [];
   multiArmed = false;
   hurtFlash = 0;
@@ -115,8 +120,9 @@ export class Game {
 
   partner: Partner | null = null;
   partnerStats: PartnerStats = { score: 0, lives: LIVES, health: 100, over: false };
-  private partnerCleared = 0;
-  private localCleared = 0;
+  /** the last wave each player cleared *and* finished reading the results of (2-player) */
+  private partnerReady = 0;
+  private localReady = 0;
   private statsTimer = 0;
 
   readonly input: SwipeInput;
@@ -197,7 +203,7 @@ export class Game {
   }
 
   get active() {
-    return this.state === 'playing' || this.state === 'intermission' || this.state === 'waiting';
+    return this.state === 'playing' || this.state === 'results' || this.state === 'intermission' || this.state === 'waiting';
   }
 
   resize = () => {
@@ -223,8 +229,8 @@ export class Game {
   start(partner: Partner | null) {
     this.partner = partner;
     this.partnerStats = { score: 0, lives: LIVES, health: 100, over: false };
-    this.partnerCleared = 0;
-    this.localCleared = 0;
+    this.partnerReady = 0;
+    this.localReady = 0;
     this.monsters = [];
     this.darts = [];
     this.particles = [];
@@ -247,6 +253,9 @@ export class Game {
     this.multiArmed = false;
     this.paused = false;
     this.wave = 0;
+    this.waveScore = 0;
+    this.waveKills = 0;
+    this.report = null;
     this.state = 'idle';
     this.queueWave(1, 'Get ready!');
     this.sendStats();
@@ -260,6 +269,7 @@ export class Game {
     this.monsters = [];
     this.darts = [];
     this.banner = null;
+    this.report = null;
   }
 
   private queueWave(n: number, sub?: string) {
@@ -277,51 +287,82 @@ export class Game {
     this.spawnQueue = spawnTimes(this.waveCfg);
     this.waveTime = 0;
     this.waveScore = 0;
+    this.waveKills = 0;
     this.state = 'playing';
     sfx.wave();
   }
 
+  /**
+   * Wave cleared: score the bonus, bank the coins (right away, so they're kept
+   * whatever happens next), then show the results one line at a time before
+   * the next wave. The pause is a rest, too.
+   */
   private onLocalCleared() {
-    this.localCleared = this.wave;
-    const bonus = 50 * this.wave;
+    const n = this.wave;
+    const points = this.waveScore;
+    const bonus = 50 * n;
     this.addScore(bonus);
-    // below the wave banner (title, details, countdown end around 0.51)
-    this.texts.push({ x: this.W / 2, y: this.H * 0.58, text: `Wave clear +${bonus}`, life: 1.6, color: '#fde68a' });
-    const coins = coinsForWave(this.wave, this.waveScore);
+    const coins = coinsForWave(n, points + bonus);
     addCoins(coins);
     this.coinsEarned += coins;
-    this.texts.push({ x: this.W / 2, y: this.H * 0.62, text: `+${formatCoins(coins)} dart coins`, life: 1.8, color: '#facc15', rise: 30 });
     const news = this.recordProgress();
+    this.report = buildReport({ wave: n, kills: this.waveKills, points, bonus, coins, news, now: this.time });
+    this.banner = null;
+    this.state = 'results';
+  }
+
+  /** Reveals result lines on time (with their sounds), counts the coins up, then moves on. */
+  private updateReport() {
+    if (!this.report) return;
+    for (const e of stepReport(this.report, this.time)) {
+      if (e.type === 'line') {
+        const l = e.line;
+        if (l.kind === 'unlock') {
+          sfx.multi();
+          if (l.enhancement) this.applyEnhancement();
+        } else if (l.kind === 'stat' || !l.coins) sfx.tick(); // a counting coin line has its own sound
+      } else if (e.type === 'coin') sfx.coin(e.p);
+      else if (e.type === 'coinsDone') sfx.coinsDone();
+      else this.finishReport();
+    }
+  }
+
+  /** The wave-8 enhancement takes effect as its results line shows: stronger abilities, badge, 2s glow. */
+  private applyEnhancement() {
+    this.enhanced = true;
+    this.enhancedAt = this.time;
+    this.refreshStats();
+  }
+
+  private finishReport() {
+    this.report = null;
+    this.localReady = this.wave;
     if (!this.partner) {
-      this.queueWave(this.wave + 1, news ?? undefined);
+      this.queueWave(this.wave + 1);
       return;
     }
     this.state = 'waiting';
-    this.showBanner('Wave cleared!', news ?? 'Waiting for your partner…', 999);
+    this.showBanner('Wave cleared!', 'Waiting for your partner…', 999);
     if (this.partner.role === 'guest') this.partner.send({ t: 'cleared', n: this.wave });
     else this.hostCheckAdvance();
   }
 
   /**
    * Saves the cleared wave and applies what it unlocks right away (an ability
-   * upgrade counts for the rest of this game too). Shows a short title for each
-   * unlock and returns the details for the wave banner, or null if nothing new.
+   * upgrade counts for the rest of this game too). Returns a results line for
+   * each unlock.
    */
-  private recordProgress(): string | null {
+  private recordProgress(): News[] {
     const { skins, upgraded } = recordWaveCleared(this.wave);
-    const news: { title: string; detail: string }[] = [];
+    const news: News[] = [];
     if (upgraded) {
-      this.enhanced = true;
-      this.enhancedAt = this.time;
-      this.refreshStats();
-      const { heal, multi } = this.abilities;
-      news.push({ title: 'Abilities upgraded!', detail: `Heal ${heal.amount}% · ${multi.count} darts · ${Math.round((ENHANCED.rechargeSpeed - 1) * 100)}% faster` });
+      // takes effect when its results line shows (applyEnhancement); describe it now
+      const { heal, multi } = playerStats(true, this.tiers);
+      const faster = Math.round((ENHANCED.rechargeSpeed - 1) * 100);
+      news.push({ title: 'Abilities upgraded!', detail: `Heal ${heal.amount}% · ${multi.count} darts · ${faster}% faster`, enhancement: true });
     }
     for (const id of skins) news.push({ title: `${skinById(id).name} unlocked!`, detail: 'Pick it on the menu' });
-    if (!news.length) return null;
-    sfx.multi();
-    news.forEach((n, i) => this.texts.push({ x: this.W / 2, y: this.H * (0.66 + 0.05 * i), text: n.title, life: 3.5, color: '#86efac', rise: 8 }));
-    return news.map((n) => n.detail).join(' · ');
+    return news;
   }
 
   private refreshStats() {
@@ -333,10 +374,14 @@ export class Game {
   private hostCheckAdvance() {
     const p = this.partner;
     if (!p || p.role !== 'host') return;
-    const meDone = this.state === 'over' || this.localCleared >= this.wave;
-    const partnerDone = this.partnerStats.over || this.partnerCleared >= this.wave;
-    if (this.state === 'over' && this.partnerStats.over) return;
-    if (meDone && partnerDone) {
+    const done = bothDone({
+      meOver: this.state === 'over',
+      meReady: this.localReady,
+      partnerOver: this.partnerStats.over,
+      partnerReady: this.partnerReady,
+      wave: this.wave,
+    });
+    if (done) {
       const n = this.wave + 1;
       p.send({ t: 'wave', n });
       this.queueWave(n);
@@ -378,7 +423,7 @@ export class Game {
         if (this.partner?.role === 'guest' && msg.n > this.wave) this.queueWave(msg.n);
         break;
       case 'cleared':
-        this.partnerCleared = Math.max(this.partnerCleared, msg.n);
+        this.partnerReady = Math.max(this.partnerReady, msg.n); // sent once their results are done
         this.hostCheckAdvance();
         break;
       case 'stats': {
@@ -586,6 +631,8 @@ export class Game {
     const ts = this.timeScale; // before counting down, so the last frame is still slowed
     this.slowLeft = Math.max(0, this.slowLeft - dt);
 
+    if (this.state === 'results') this.updateReport();
+
     if (this.state === 'intermission') {
       this.intermissionLeft -= dt;
       if (this.intermissionLeft <= 0) this.startWave();
@@ -746,6 +793,7 @@ export class Game {
     this.burst(m.x, m.y, `hsl(${m.hue} 75% 60%)`, 18);
     const pts = Math.round(KIND_STATS[m.kind].points * (1 + (this.wave - 1) * 0.15));
     if (d.owner === 'me') {
+      this.waveKills++;
       this.addScore(pts);
       this.texts.push({ x: m.x, y: m.y, text: `+${pts}`, life: 0.9, color: '#fde68a' });
     } else {

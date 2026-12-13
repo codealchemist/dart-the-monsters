@@ -6,6 +6,7 @@ import {
   addCoins,
   buy,
   coinsForWave,
+  formatCoins,
   TIER_PRICES,
   getCoins,
   getTiers,
@@ -30,6 +31,17 @@ describe('dart coins and the shop', () => {
     addCoins(coinsForWave(5, 800));
     addCoins(coinsForWave(6, 1000));
     expect(getCoins()).toBe(10_000);
+  });
+
+  it('shows small amounts in full and big ones short', () => {
+    expect(formatCoins(588)).toBe('588');
+    expect(formatCoins(9_850)).toBe('9,850');
+    expect(formatCoins(20_000)).toBe('20K');
+    expect(formatCoins(24_641)).toBe('24.6K');
+    expect(formatCoins(1_250_000)).toBe('1.2M');
+    // rounds down: never looks like enough for a 20K upgrade when it isn't
+    expect(formatCoins(19_999)).toBe('19.9K');
+    expect(formatCoins(999_999)).toBe('999.9K');
   });
 
   it('prices tiers by how far one good run gets: past wave 7, 9 and 11', () => {

@@ -4,7 +4,9 @@ import { bodyBreathe, bodyLean, drawSkin } from './skins/draw.ts';
 import type { Game } from './Game.ts';
 import { persp } from './hit.ts';
 import { BLAST_LIFE, type Blast, type Monster } from './types.ts';
-import type { Badge } from './upgrades.ts';
+import { formatNumber, type Badge } from './upgrades.ts';
+import type { WaveReport } from './report.ts';
+import { COIN_COUNT_TIME } from './constants.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -61,16 +63,24 @@ export function render(g: Game) {
   }
 
   ctx.setTransform(k, 0, 0, k, 0, 0);
-  if (g.state !== 'idle') drawHud(ctx, g);
+  const hudBottom = g.state !== 'idle' ? drawHud(ctx, g) : 0;
   if (g.banner) drawBanner(ctx, g);
+  if (g.report) drawReport(ctx, g, g.report, hudBottom);
   if (g.paused) {
-    ctx.fillStyle = 'rgba(10,5,25,0.6)';
+    ctx.fillStyle = PANEL;
     ctx.fillRect(0, 0, g.W, g.H);
     ctx.textAlign = 'center';
     text(ctx, 'Paused', g.W / 2, g.H / 2 - 20, 56, '#fff');
     text(ctx, 'Tap to resume', g.W / 2, g.H / 2 + 30, 24, '#c4b5fd');
   }
 }
+
+/** the dark see-through fill behind overlays (pause, badges, results) */
+const PANEL = 'rgba(10,5,25,0.6)';
+/** 0 → 1 over the first quarter second of something's life */
+const fadeIn = (age: number) => Math.min(1, Math.max(0, age * 4));
+/** a title's scale: a short pop when it appears, then 1 */
+const pop = (age: number) => 1 + Math.max(0, 0.25 - age) * 1.5;
 
 const font = (size: number, weight: number) => `${weight} ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
 
@@ -365,7 +375,8 @@ function drawPlayer(ctx: Ctx, g: Game) {
   }
 }
 
-function drawHud(ctx: Ctx, g: Game) {
+/** Draws the HUD; returns its bottom edge on the left (health bar, partner line, badges). */
+function drawHud(ctx: Ctx, g: Game): number {
   const top = g.safeTop + 18;
   ctx.textBaseline = 'middle';
 
@@ -395,24 +406,23 @@ function drawHud(ctx: Ctx, g: Game) {
     text(ctx, s, 18, by + 40, 18, '#7dd3fc', 700);
     below = by + 58;
   }
-  drawBadges(ctx, g, g.badges, 18, below);
+  const hudBottom = drawBadges(ctx, g, g.badges, 18, below);
 
   // score / wave / best
   ctx.textAlign = 'right';
   text(ctx, `${Math.floor(g.score)}`, g.W - 18, top + 16, 34, '#fff');
   text(ctx, `Wave ${Math.max(1, g.wave)}`, g.W - 18, top + 48, 18, '#c4b5fd', 700);
   text(ctx, `Best ${Math.floor(g.best)}`, g.W - 18, top + 70, 15, '#fde68a', 700);
+  return hudBottom;
 }
 
 function drawBanner(ctx: Ctx, g: Game) {
   const b = g.banner!;
   const age = b.max - b.life;
-  const a = Math.min(1, age * 4, b.life * 2);
-  ctx.globalAlpha = a;
+  ctx.globalAlpha = Math.min(fadeIn(age), b.life * 2);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const pop = 1 + Math.max(0, 0.25 - age) * 1.5;
-  text(ctx, b.text, g.W / 2, g.H * 0.38, 58 * pop, '#fff');
+  text(ctx, b.text, g.W / 2, g.H * 0.38, 58 * pop(age), '#fff');
   if (b.sub) text(ctx, b.sub, g.W / 2, g.H * 0.38 + 52, 24, '#c4b5fd', 700);
   if (g.state === 'intermission' && g.intermissionLeft > 0) {
     text(ctx, `${Math.ceil(g.intermissionLeft)}`, g.W / 2, g.H * 0.38 + 110, 40, '#fde68a');
@@ -446,9 +456,9 @@ function drawIcon(ctx: Ctx, d: string, x: number, y: number, size: number, color
   ctx.restore();
 }
 
-/** What's active this game: the wave-8 enhancement and every shop upgrade, one pill each. */
-function drawBadges(ctx: Ctx, g: Game, badges: Badge[], x0: number, y: number) {
-  if (!badges.length) return;
+/** What's active this game: the wave-8 enhancement and every shop upgrade, one pill each. Returns the bottom edge. */
+function drawBadges(ctx: Ctx, g: Game, badges: Badge[], x0: number, y: number): number {
+  if (!badges.length) return y;
   const h = 24;
   const maxX = g.W * 0.62; // wrap before the score column
   let x = x0;
@@ -461,7 +471,7 @@ function drawBadges(ctx: Ctx, g: Game, badges: Badge[], x0: number, y: number) {
       x = x0;
       y += h + 6;
     }
-    ctx.fillStyle = 'rgba(10,5,25,0.6)';
+    ctx.fillStyle = PANEL;
     roundRect(ctx, x, y, w, h, h / 2);
     ctx.fill();
     ctx.strokeStyle = b.color;
@@ -472,6 +482,7 @@ function drawBadges(ctx: Ctx, g: Game, badges: Badge[], x0: number, y: number) {
     ctx.fillText(b.label, x + 28, y + h / 2 + 1);
     x += w + 6;
   }
+  return y + h;
 }
 
 /** Exploding dart: a fast ring out to the damage radius, with the kill zone filled. */
@@ -504,6 +515,88 @@ function drawSlowTime(ctx: Ctx, g: Game) {
   grd.addColorStop(1, `rgba(109,40,217,${0.32 * a})`);
   ctx.fillStyle = grd;
   ctx.fillRect(0, 0, g.W, g.H);
+  ctx.restore();
+}
+
+/** The dart on a dart coin; style.css's .coin uses this path too (in its data URL). */
+const COIN_DART = 'M6 18 16 8M13 7.5h3.5V11M6 18l-1 1M8 14.5l-2.5-.5M9.5 16l.5 2.5';
+
+/** A gold dart coin, like the one in the menus. */
+function drawCoin(ctx: Ctx, x: number, y: number, r: number) {
+  ctx.save();
+  const grd = ctx.createRadialGradient(x - r * 0.3, y - r * 0.4, r * 0.1, x, y, r);
+  grd.addColorStop(0, '#fef08a');
+  grd.addColorStop(0.45, '#facc15');
+  grd.addColorStop(1, '#ca8a04');
+  ctx.fillStyle = grd;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.lineWidth = r * 0.14;
+  ctx.strokeStyle = '#a16207';
+  ctx.stroke();
+  // the dart: the same path as the CSS coin's (style.css .coin), on a 24 grid at 72%
+  const k = (r * 2 * 0.72) / 24;
+  ctx.translate(x - 12 * k, y - 12 * k);
+  ctx.scale(k, k);
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
+  ctx.stroke(iconPath(COIN_DART));
+  ctx.restore();
+}
+
+/** Wave results: a panel whose lines slide in one at a time; the coins count up. */
+function drawReport(ctx: Ctx, g: Game, r: WaveReport, hudBottom: number) {
+  const t = g.time - r.start;
+  const fadeOut = Math.min(1, (r.end - r.start - t) / 0.4);
+  const half = Math.min(190, g.W / 2 - 22);
+  const cx = g.W / 2;
+  const rowH = (l: WaveReport['lines'][number]) => (l.detail ? 62 : 44);
+  const top = Math.max(g.H * 0.2, hudBottom + 30); // below the HUD badges, however many rows
+  const height = 84 + r.lines.reduce((s, l) => s + rowH(l), 0) + 10;
+
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(fadeIn(t), fadeOut));
+  ctx.fillStyle = PANEL;
+  roundRect(ctx, cx - half - 14, top - 14, (half + 14) * 2, height, 22);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(250,204,21,0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  text(ctx, r.title, cx, top + 30, 40 * pop(t), '#fff');
+
+  let y = top + 84;
+  for (const l of r.lines) {
+    const age = t - l.at;
+    if (age >= 0) {
+      const shown = fadeIn(age);
+      ctx.globalAlpha = shown * Math.max(0, fadeOut);
+      const slide = (1 - shown) * 24; // slides in from the right
+      const left = cx - half + slide;
+      const right = cx + half + slide;
+      const unlock = l.kind === 'unlock';
+      ctx.textAlign = 'left';
+      text(ctx, l.label, left, y, unlock ? 24 : 21, l.color, unlock ? 800 : 700);
+      if (l.detail) text(ctx, l.detail, left, y + 24, 15, '#c4b5fd', 600);
+      ctx.textAlign = 'right';
+      if (l.kind === 'coins') {
+        const p = Math.min(1, age / COIN_COUNT_TIME);
+        const eased = 1 - (1 - p) ** 3;
+        const size = 30 * (p >= 1 ? 1 + Math.max(0, 0.2 - (age - COIN_COUNT_TIME)) : 1);
+        const label = `+${formatNumber(Math.round(l.coins * eased))}`;
+        text(ctx, label, right, y, size, '#facc15');
+        ctx.font = font(size, 800);
+        drawCoin(ctx, right - ctx.measureText(label).width - 18, y, 13);
+      } else if (l.kind === 'stat') {
+        text(ctx, l.value, right, y, 24, l.color);
+      }
+    }
+    y += rowH(l);
+  }
   ctx.restore();
 }
 

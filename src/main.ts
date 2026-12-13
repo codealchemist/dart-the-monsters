@@ -5,7 +5,7 @@ import { Game, type Partner } from './game/Game.ts';
 import { linkedEdge, type LinkConfig, type NetMsg } from './net/link.ts';
 import { hostRoom, joinRoom, parseRoom, type Connection, type HostSession } from './net/peer.ts';
 import { isSkinUnlocked, unlockWave } from './game/progress.ts';
-import { buy, formatCoins, getCoins, getTiers, nextPrice, upgradeById, UPGRADES } from './game/upgrades.ts';
+import { buy, formatCoins, formatNumber, getCoins, getTiers, nextPrice, upgradeById, UPGRADES } from './game/upgrades.ts';
 import { getSkinId, setSkinId, SKINS } from './game/skins/index.ts';
 import { setupPwa } from './pwa.ts';
 import { flushPendingScore, fetchHall, submitScore } from './net/scores.ts';
@@ -42,12 +42,7 @@ const game = new Game($<HTMLCanvasElement>('game'), {
     $('over-score').textContent = String(Math.floor(score));
     $('over-best').textContent = String(getBest());
     $('over-high').classList.toggle('hidden', !newHigh);
-    const earned = game.coinsEarned;
-    $('over-coins').replaceChildren(
-      ...(earned
-        ? [coinIcon(), ` +${formatCoins(earned)} dart coins · ${formatCoins(getCoins())} to spend in the shop`]
-        : ['Clear a wave to earn dart coins.']),
-    );
+    renderOverCoins();
     updateOverButtons();
     show('over');
     void reportSoloScore(score, game.wave);
@@ -85,7 +80,7 @@ function show(screen: Screen | null) {
   overlay.classList.toggle('hidden', screen === null);
   if (screen === 'menu') {
     $('menu-best').textContent = String(getBest());
-    $('menu-coins').textContent = $('shop-btn-coins').textContent = formatCoins(getCoins());
+    $('menu-coins').textContent = formatCoins(getCoins());
     renderSkinPicker();
   }
 }
@@ -342,6 +337,27 @@ $('btn-hall').onclick = () => void openHall();
 
 // ------------------------------------------------------------------ shop
 
+/** A gold pill with a coin and an amount: how coins look everywhere. */
+function coinPill(amount: string, big = false) {
+  const pill = document.createElement('span');
+  pill.className = big ? 'coins big' : 'coins';
+  const b = document.createElement('b');
+  b.textContent = amount;
+  const label = document.createElement('span');
+  label.className = 'sr-only';
+  label.textContent = ' dart coins';
+  pill.append(coinIcon(), b, label);
+  return pill;
+}
+
+/** Game over: what this game earned and what's in the bank. */
+function renderOverCoins() {
+  const earned = game.coinsEarned;
+  $('over-coins').replaceChildren(
+    ...(earned ? ['Earned ', coinPill(`+${formatCoins(earned)}`), ' · bank ', coinPill(formatCoins(getCoins()))] : ['Clear a wave to earn dart coins.']),
+  );
+}
+
 function coinIcon() {
   const c = document.createElement('span');
   c.className = 'coin';
@@ -365,7 +381,7 @@ function svgIcon(path: string, ...classes: string[]) {
 function renderShop(message = '') {
   const tiers = getTiers();
   const coins = getCoins();
-  $('shop-coins').textContent = formatCoins(coins);
+  $('shop-coins').textContent = formatNumber(coins); // exact: you're about to spend it
   $('shop-status').textContent = message;
   $('shop-list').replaceChildren(
     ...UPGRADES.map((u) => {
@@ -420,10 +436,15 @@ function renderShop(message = '') {
   );
 }
 
-$('btn-shop').onclick = () => {
+/** where the shop's Back button goes: the menu, or the game-over screen it was opened from */
+let shopReturn: 'menu' | 'over' = 'menu';
+function openShop(from: 'menu' | 'over') {
+  shopReturn = from;
   renderShop();
   show('shop');
-};
+}
+$('btn-shop').onclick = () => openShop('menu');
+$('btn-over-shop').onclick = () => openShop('over');
 $('btn-over-hall').onclick = () => {
   game.stop();
   void openHall();
@@ -444,12 +465,20 @@ $('btn-join-open').onclick = () => {
   show('join');
 };
 
-for (const b of document.querySelectorAll<HTMLButtonElement>('.back')) {
+// every Back leaves a 2-player session and goes to the menu, except the shop's (below)
+for (const b of document.querySelectorAll<HTMLButtonElement>('.back:not(#btn-shop-back)')) {
   b.onclick = () => {
     leaveMultiplayer();
     show('menu');
   };
 }
+// the shop's Back returns where it was opened from, keeping a 2-player connection after game over
+$('btn-shop-back').onclick = () => {
+  if (shopReturn === 'over') {
+    renderOverCoins();
+    show('over');
+  } else show('menu');
+};
 
 // ------------------------------------------------------------------ hosting
 

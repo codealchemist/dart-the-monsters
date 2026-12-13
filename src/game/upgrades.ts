@@ -110,8 +110,21 @@ export const NO_TIERS: Tiers = { regen: 0, multi: 0, pierce: 0, slow: 0, explode
 /** Coins for clearing wave `n` after scoring `points` in it. */
 export const coinsForWave = (n: number, points: number) => Math.max(0, Math.round(points)) * n;
 
-/** 24,641-style coin amounts. */
-export const formatCoins = (n: number) => n.toLocaleString('en-US');
+/**
+ * Coin amounts for display: 9,850 in full, 24.6K and 1.2M when they get big.
+ * Big ones round *down*, so 19,960 reads 19.9K and never looks like enough
+ * for a 20K upgrade.
+ */
+/** A whole number with thousands separators: 24,641. */
+export const formatNumber = (n: number) => n.toLocaleString('en-US');
+
+export function formatCoins(n: number): string {
+  const abs = Math.abs(n);
+  if (abs < 10_000) return formatNumber(n);
+  const [unit, size] = abs < 1_000_000 ? ['K', 1_000] : ['M', 1_000_000];
+  const short = Math.floor((abs / size) * 10) / 10; // one decimal, truncated
+  return `${n < 0 ? '-' : ''}${formatNumber(short)}${unit}`;
+}
 
 /** The wave-8 enhancement: heal restores more, the fan has 50% more darts, both recharge 10% faster. */
 export const ENHANCED = { healAmount: 60, multiCountFactor: 1.5, rechargeSpeed: 1.1 } as const;
@@ -190,7 +203,7 @@ export function buy(id: UpgradeId): BuyResult {
   const price = nextPrice(id, tiers);
   if (price === null) return { ok: false, error: 'Already at the top tier.' };
   const coins = getCoins();
-  if (coins < price) return { ok: false, error: `Needs ${formatCoins(price - coins)} more dart coins.` };
+  if (coins < price) return { ok: false, error: `Needs ${formatNumber(price - coins)} more dart coins.` };
   tiers[id]++;
   localStorage.setItem(TIERS_KEY, JSON.stringify(tiers));
   localStorage.setItem(COINS_KEY, String(coins - price));

@@ -219,11 +219,31 @@ svg.icon { width: 30px; height: 30px; fill: none; stroke: var(--c); stroke-width
     radial-gradient(circle at 35% 30%, #fef08a, #facc15 45%, #ca8a04);
   box-shadow: inset 0 0 0 1.5px #a16207;
 }
-.sep { color: #8b7fb8; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 button.shop-btn { border-color: rgba(250, 204, 21, 0.55); color: #fde68a; }
-.coins-earned { color: #fde68a; font-weight: 700; }
-.wallet { font-size: 22px; font-weight: 800; color: #fde68a; }
+/* coin amounts: a gold pill with the coin */
+.coins {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.14em 0.65em 0.14em 0.28em;
+  border-radius: 999px;
+  border: 1px solid rgba(250, 204, 21, 0.5);
+  background: linear-gradient(180deg, rgba(250, 204, 21, 0.24), rgba(202, 138, 4, 0.12));
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.15);
+  color: #fde68a;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.coins .coin { margin: 0; vertical-align: 0; }
+.coins b { color: inherit; }
+.coins.big { font-size: 26px; padding: 0.12em 0.7em 0.12em 0.25em; }
+.coins-earned { color: #ddd6fe; font-weight: 600; line-height: 2; }
+.wallet { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.wallet-label { color: #ddd6fe; font-weight: 600; }
 
 .shop { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; text-align: left; }
 .shop li {

@@ -42,3 +42,10 @@ export const LIVES = 3;
 export const DRAIN_PER_MONSTER = 6;
 export const INVULN_AFTER_LIFE_LOST = 2.5;
 export const INTERMISSION = 2.5;
+/** Wave results: the first line shows this long after the clear, then one line every RESULT_GAP seconds. */
+export const RESULT_FIRST = 0.8;
+export const RESULT_GAP = 2;
+/** a pause after the last result line, before the next wave's countdown */
+export const RESULT_REST = 2.5;
+/** seconds the dart-coin counter takes to count up */
+export const COIN_COUNT_TIME = 1.2;

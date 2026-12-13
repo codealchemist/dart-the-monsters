@@ -18,9 +18,9 @@ class Sfx {
   private lastStart = new Map<string, number>();
 
   /** False if `name` started under 40ms ago: a blast that kills ten monsters plays one kill sound, a fan one throw. */
-  private once(name: string) {
+  private once(name: string, gap = 0.04) {
     const t = this.ctx?.currentTime ?? 0;
-    if (t - (this.lastStart.get(name) ?? -1) < 0.04) return false;
+    if (t - (this.lastStart.get(name) ?? -1) < gap) return false;
     this.lastStart.set(name, t);
     return true;
   }
@@ -50,6 +50,15 @@ class Sfx {
   lifeLost() { this.tone(300, 0.6, 'sawtooth', 0.08, 50); }
   wave() { this.tone(660, 0.25, 'sine', 0.07, 990); }
   slow() { this.tone(500, 0.7, 'sine', 0.08, 120); }
+  /** a result line appears */
+  tick() { this.tone(880, 0.07, 'triangle', 0.05, 990); }
+  /** the coin counter, rising in pitch as it counts (`p` from 0 to 1) */
+  coin(p: number) { if (this.once('coin', 0.065)) this.tone(1100 + 700 * p, 0.05, 'square', 0.025); }
+  /** the counter lands: a two-note chime */
+  coinsDone() {
+    this.tone(1319, 0.12, 'triangle', 0.07);
+    setTimeout(() => this.tone(1976, 0.3, 'triangle', 0.07), 90);
+  }
   boom() { if (this.once('boom')) this.tone(120, 0.35, 'sawtooth', 0.09, 40); }
 }
 

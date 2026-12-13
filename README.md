@@ -25,9 +25,13 @@ misty top of the screen toward you; swipe to throw darts at them.
   clearing wave 8 enhances your abilities for good: heal restores 60% instead of
   40%, multi-dart fires 14 darts instead of 9, and both recharge 10% faster. The
   ability buttons glow for 2 seconds when it happens and keep a thicker ring.
+- **Between waves** the results come up one line at a time, 2 seconds apart:
+  monsters defeated, points, clear bonus, the dart coins (counting up with a coin
+  sound) and anything unlocked. A short rest follows before the next wave's
+  countdown. Timings are in `src/game/constants.ts`.
 - **Dart coins**: clearing a wave pays the points you scored in it times the
   wave number (800 points in wave 5 pay 4,000), saved across games. Spend them in
-  the **Shop** (menu) on permanent upgrades, three tiers each. Every tier costs
+  the **Shop** (menu, or straight from the game-over screen) on permanent upgrades, three tiers each. Every tier costs
   the same for all upgrades: **20,000 / 32,000 / 75,000**, so in one good run
   tier 1 needs you past wave 7, tier 2 to reach wave 9 and tier 3 to reach wave 11.
 
