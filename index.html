@@ -65,9 +65,11 @@
       </section>
 
       <section id="screen-name" class="screen hidden">
+        <h1>Dart<br /><small>the</small> Monsters</h1>
+        <div class="panel">
         <h2>Who's playing?</h2>
-        <p class="hint">Your name goes in the monster killers hall of fame.</p>
-        <form id="name-form" novalidate>
+        <p class="prompt">Your name goes in the monster killers hall of fame.</p>
+        <form id="name-form" class="stack" novalidate>
           <div class="namerow">
             <input id="player-name" maxlength="20" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="go" aria-describedby="name-error" />
             <button type="button" id="btn-reroll" aria-label="Pick a random name" title="Random name">🎲</button>
@@ -75,21 +77,27 @@
           <p id="name-error" class="error" role="alert"></p>
           <button type="submit" class="primary">Start</button>
         </form>
+        </div>
         <button class="back">Back</button>
       </section>
 
       <section id="screen-hall" class="screen hidden">
+        <h1>Dart<br /><small>the</small> Monsters</h1>
+        <div class="panel">
         <h2>Hall of fame</h2>
-        <p class="hint">The top 100 monster killers</p>
+        <p class="prompt">The top 100 monster killers</p>
         <p id="hall-status" class="status"></p>
         <ol id="hall-list" class="hall"></ol>
+        </div>
         <button class="back">Back</button>
       </section>
 
       <section id="screen-host" class="screen hidden">
+        <h1>Dart<br /><small>the</small> Monsters</h1>
+        <div class="panel">
         <h2>Host 2-player</h2>
-        <div id="host-setup">
-          <p>Where will player 2's phone be?</p>
+        <div id="host-setup" class="stack">
+          <p class="prompt">Where will player 2's phone be?</p>
           <div class="layouts">
             <label class="layout"><input type="radio" name="layout" value="side-right" checked />
               <span class="pic"><i class="me"></i><i class="p2"></i></span><span>Side by side<br /><small>P2 on the right</small></span></label>
@@ -100,7 +108,7 @@
           </div>
           <button id="btn-create" class="primary">Create room</button>
         </div>
-        <div id="host-room" class="hidden">
+        <div id="host-room" class="stack hidden">
           <img id="qr" alt="QR code to join" />
           <div class="linkrow"><input id="join-link" readonly /><button id="btn-copy">Copy</button></div>
           <button id="btn-share" class="hidden">Share link</button>
@@ -108,18 +116,22 @@
           <p id="host-instructions" class="hint"></p>
           <button id="btn-host-start" class="primary hidden">Start game</button>
         </div>
+        </div>
         <button class="back">Back</button>
       </section>
 
       <section id="screen-join" class="screen hidden">
+        <h1>Dart<br /><small>the</small> Monsters</h1>
+        <div class="panel">
         <h2>Join a game</h2>
-        <div id="join-form">
-          <p>Scan the host's QR code, or paste the link / room code:</p>
+        <div id="join-form" class="stack">
+          <label class="prompt" for="join-code">Scan the host's QR code, or paste the link or room code:</label>
           <input id="join-code" placeholder="https://…?join=…  or room code" autocomplete="off" />
           <button id="btn-join" class="primary">Join</button>
         </div>
         <p id="join-status" class="status"></p>
         <p id="join-instructions" class="hint"></p>
+        </div>
         <button class="back">Back</button>
       </section>
 
