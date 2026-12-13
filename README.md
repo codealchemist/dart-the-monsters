@@ -150,7 +150,8 @@ To make or edit skins, run the dev server and open `/skin-lab.html` (there's a
    with the game's own drawing code. Drag in the preview to aim and throw.
 4. Give it an id and a name and press **Save to game**. The lab shrinks bitmaps to
    what a phone needs, writes the folder (asking before replacing an existing skin),
-   and keeps the original sheet in `art/skins/<id>/`. Open game tabs reload with the
+   and keeps the sheet in `art/skins/<id>/` as WebP at quality 90 (about 11× smaller
+   than PNG, no visible change). Open game tabs reload with the
    new skin in the picker. Commit and deploy to ship it.
 
 Saving goes through a dev-server-only endpoint (`/__skin-lab/skins`) that accepts

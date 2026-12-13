@@ -653,6 +653,33 @@ function canvasBlob(c: HTMLCanvasElement, type = 'image/png', quality?: number):
   return new Promise((resolve, reject) => c.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not encode image.'))), type, quality));
 }
 
+/** WebP quality for archived sprite sheets: ~11× smaller than PNG with no visible change. */
+const SHEET_WEBP_QUALITY = 0.9;
+
+/**
+ * The sprite sheet to keep in art/skins/: re-encoded as WebP at full size, or
+ * the original file when that's already smaller (or WebP can't be encoded).
+ */
+async function archivedSheet(file: File): Promise<{ blob: Blob; ext: string }> {
+  const original = { blob: file as Blob, ext: extOf(file.name, file.type) };
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    c.getContext('2d')!.drawImage(img, 0, 0);
+    const webp = await canvasBlob(c, 'image/webp', SHEET_WEBP_QUALITY);
+    return webp.type === 'image/webp' && webp.size < file.size ? { blob: webp, ext: 'webp' } : original;
+  } catch {
+    return original;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 async function loadSheet(file: File) {
   const status = $('sheet-status');
   try {
@@ -927,15 +954,14 @@ async function saveToGame() {
     const parts = await optimizedParts();
     const manifest = manifestFor(optimizeFactors(), parts.ext)!;
     const sheetFile = state.fromSheet && sheet.file && $<HTMLInputElement>('save-sheet').checked ? sheet.file : null;
-    const sheetExt = sheetFile ? extOf(sheetFile.name, sheetFile.type) : '';
-    const keepSheet = sheetFile && sheetExt !== 'svg';
-    const [body, arm, sheetData] = await Promise.all([toBase64(parts.body.blob), toBase64(parts.arm.blob), keepSheet ? toBase64(sheetFile) : null]);
+    const sheetOut = sheetFile && extOf(sheetFile.name, sheetFile.type) !== 'svg' ? await archivedSheet(sheetFile) : null;
+    const [body, arm, sheetData] = await Promise.all([toBase64(parts.body.blob), toBase64(parts.arm.blob), sheetOut ? toBase64(sheetOut.blob) : null]);
     const payload = {
       id,
       manifest,
       body: { ext: parts.body.ext, data: body },
       arm: { ext: parts.arm.ext, data: arm },
-      ...(sheetData ? { sheet: { ext: sheetExt, data: sheetData } } : {}),
+      ...(sheetOut && sheetData ? { sheet: { ext: sheetOut.ext, data: sheetData } } : {}),
     };
     const post = (overwrite: boolean) =>
       fetch('/__skin-lab/skins', {
