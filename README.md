@@ -166,7 +166,7 @@ crisp and cost nothing per frame.
 `index.html` has Open Graph and Twitter card tags. Share crawlers need absolute URLs,
 so the build replaces `%SITE_URL%` with Netlify's `URL` in production, or with
 `DEPLOY_PRIME_URL` in other contexts. Set `SITE_URL` to override either one. The image
-is `public/og-image.png` (1200×630). It's drawn by `scripts/og-image.html`; after
+is `public/og-image.jpg` (1200×630, JPEG quality 88). It's drawn by `scripts/og-image.html`; after
 editing that file, regenerate the image with `npm run og:image` (needs Google Chrome).
 
 ## Layout

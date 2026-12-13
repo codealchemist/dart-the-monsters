@@ -123,7 +123,7 @@ function siteUrlPlaceholder(): Plugin {
 }
 
 /** Files that are only for link previews, not for playing offline. */
-const NOT_PRECACHED = new Set(['og-image.png', 'sw.js', '_headers', '_redirects']);
+const NOT_PRECACHED = new Set(['og-image.jpg', 'sw.js', '_headers', '_redirects']);
 
 function listFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
