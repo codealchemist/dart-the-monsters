@@ -8,11 +8,15 @@ misty top of the screen toward you; swipe to throw darts at them.
 - **Swipe** anywhere to throw. Direction comes from the swipe; dart speed (and so
   range) comes from how fast you flick. Darts fly straight and slow down from drag
   until they drop.
+- **Mouse and keyboard:** point to aim (the arm follows the pointer), hold `Space`
+  to charge and release to throw. A tap lands about halfway up the screen and a
+  full charge (1 second) just past the top; a solid line shows where the dart will
+  stop. `P` or `Esc` pauses. The menu shows these controls only on devices with a mouse.
 - Monsters that reach the danger zone at the bottom **chew your health** (100% → 0%).
   At 0% you lose a life (3 lives); a shockwave clears the attackers.
 - **Heal** (left button / `H`) charges over 25s and restores 40%.
-- **Multi-dart** (right button / `M`) charges over 18s; arm it, and your next swipe
-  throws a fan of 9 darts.
+- **Multi-dart** (right button / `M`) charges over 18s; arm it, and your next throw
+  is a fan of 9 darts.
 - Waves grow in size and speed. Each monster's speed is random between a min and max
   that rise with the wave number. From wave 2 there are fast monsters; from wave 4,
   armored tanks with 3 HP.

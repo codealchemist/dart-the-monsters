@@ -8,8 +8,10 @@ export interface Throw {
   /** unit direction */
   dx: number;
   dy: number;
-  /** finger speed in CSS px/s */
+  /** finger speed in CSS px/s (swipes) */
   speed: number;
+  /** keyboard throws: how long Space was held, 0..1 of a full charge */
+  charge?: number;
 }
 
 /**
@@ -92,4 +94,76 @@ export class SwipeInput {
     if (speed === 0) return null;
     return { dx: vx / speed, dy: vy / speed, speed };
   }
+}
+
+/** Seconds of holding Space for a full-power throw. */
+export const FULL_CHARGE = 1;
+
+const typing = (t: EventTarget | null) =>
+  t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLElement && t.isContentEditable);
+
+/**
+ * Desktop play: the mouse pointer sets the direction, Space charges and fires.
+ * The longer Space is held (up to FULL_CHARGE seconds), the faster and farther
+ * the dart flies. Mouse drags still work as swipes (SwipeInput).
+ */
+export class MouseKeyInput {
+  onThrow: (t: Throw) => void = () => {};
+  private cursor: { x: number; y: number } | null = null;
+  private chargeStart: number | null = null;
+
+  /**
+   * @param origin where throws start, in client (CSS) px
+   * @param enabled whether Space should throw right now (otherwise it's left alone)
+   */
+  constructor(
+    el: HTMLElement,
+    private origin: () => { x: number; y: number },
+    private enabled: () => boolean,
+  ) {
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') this.cursor = { x: e.clientX, y: e.clientY };
+    });
+    el.addEventListener('pointerleave', (e) => {
+      if (e.pointerType === 'mouse') this.cursor = null;
+    });
+    window.addEventListener('keydown', this.down);
+    window.addEventListener('keyup', this.up);
+    window.addEventListener('blur', () => (this.chargeStart = null));
+  }
+
+  /** cursor relative to the throw origin (CSS px); null when the mouse isn't over the game */
+  get aim(): { dx: number; dy: number } | null {
+    if (!this.cursor) return null;
+    const o = this.origin();
+    return { dx: this.cursor.x - o.x, dy: this.cursor.y - o.y };
+  }
+
+  get charging() {
+    return this.chargeStart !== null;
+  }
+
+  /** 0..1 while Space is held */
+  get charge() {
+    return this.chargeStart === null ? 0 : Math.min(1, (performance.now() - this.chargeStart) / 1000 / FULL_CHARGE);
+  }
+
+  private down = (e: KeyboardEvent) => {
+    if (e.code !== 'Space' || typing(e.target) || !this.enabled()) return;
+    e.preventDefault(); // no page scroll
+    // a focused button (e.g. an ability just clicked) would also be "pressed" by Space
+    if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+    if (!e.repeat && this.chargeStart === null) this.chargeStart = e.timeStamp;
+  };
+
+  private up = (e: KeyboardEvent) => {
+    if (e.code !== 'Space' || this.chargeStart === null) return;
+    e.preventDefault();
+    const charge = Math.min(1, (e.timeStamp - this.chargeStart) / 1000 / FULL_CHARGE);
+    this.chargeStart = null;
+    const aim = this.aim;
+    const len = aim ? Math.hypot(aim.dx, aim.dy) : 0;
+    if (!aim || len < 1 || !this.enabled()) return;
+    this.onThrow({ dx: aim.dx / len, dy: aim.dy / len, speed: 0, charge });
+  };
 }

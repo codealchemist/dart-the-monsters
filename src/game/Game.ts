@@ -4,6 +4,7 @@ import { exitedEdge, fromWire, toWire, type Edge, type LinkConfig, type NetMsg, 
 import {
   ABILITIES,
   ATTACK_Y,
+  chargedSpeed,
   DART,
   DRAIN_PER_MONSTER,
   INTERMISSION,
@@ -13,7 +14,7 @@ import {
   SPAWN_Y,
   WORLD_H,
 } from './constants.ts';
-import { SwipeInput, type Throw } from './input.ts';
+import { MouseKeyInput, SwipeInput, type Throw } from './input.ts';
 import { ARM, armExtend, armTarget, skinHand, skinShoulder, stepArm } from './skins/draw.ts';
 import { getSkinId, LoadedSkin, skinById } from './skins/index.ts';
 import { render } from './render.ts';
@@ -101,6 +102,8 @@ export class Game {
   private statsTimer = 0;
 
   readonly input: SwipeInput;
+  /** desktop: aim with the mouse, hold Space to charge a throw */
+  readonly keys: MouseKeyInput;
   readonly ctx: CanvasRenderingContext2D;
   private throwCd = 0;
   private nextId = 1;
@@ -114,6 +117,16 @@ export class Game {
     this.ctx = canvas.getContext('2d')!;
     this.input = new SwipeInput(canvas);
     this.input.onThrow = this.onThrow;
+    this.keys = new MouseKeyInput(
+      canvas,
+      () => {
+        const r = canvas.getBoundingClientRect();
+        const s = this.shoulder;
+        return { x: r.left + s.x * this.scale, y: r.top + s.y * this.scale };
+      },
+      () => this.active && !this.paused,
+    );
+    this.keys.onThrow = this.onThrow;
     window.addEventListener('resize', this.resize);
     window.visualViewport?.addEventListener('resize', this.resize);
     document.addEventListener('visibilitychange', () => {
@@ -145,7 +158,12 @@ export class Game {
 
   /** Arm reach factor: cocked back while aiming, extended right after a throw. */
   get armExtend() {
-    return armExtend(!!this.input.aim && this.active, this.throwAnim);
+    return armExtend((!!this.input.aim || this.keys.charging) && this.active, this.throwAnim);
+  }
+
+  /** Current aim (CSS px from the player): a swipe in progress, else the mouse pointer. */
+  get aim() {
+    return this.input.aim ?? this.keys.aim;
   }
 
   hand(angle = this.armAngle, extend = this.armExtend) {
@@ -353,7 +371,10 @@ export class Game {
   private onThrow = (t: Throw) => {
     if (!this.active || this.paused || this.throwCd > 0) return;
     this.throwCd = DART.cooldown;
-    const speed = Math.min(DART.maxSpeed, Math.max(DART.minSpeed, (t.speed / this.scale) * DART.throwGain));
+    const speed =
+      t.charge === undefined
+        ? Math.min(DART.maxSpeed, Math.max(DART.minSpeed, (t.speed / this.scale) * DART.throwGain))
+        : chargedSpeed(t.charge);
     const angle = Math.atan2(t.dy, t.dx);
     this.throwAngle = angle;
     this.armAngle = angle;
@@ -437,7 +458,7 @@ export class Game {
   private updateArm(dt: number) {
     this.throwAnim = Math.max(0, this.throwAnim - dt / ARM.throwTime);
     this.reload = Math.max(0, this.reload - dt);
-    const aim = this.active ? this.input.aim : null;
+    const aim = this.active ? this.aim : null;
     const target = armTarget(this.skin.def.restAngle, this.time, aim, this.throwAnim, this.throwAngle);
     this.armAngle = stepArm(this.armAngle, target, dt);
   }

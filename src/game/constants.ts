@@ -22,6 +22,16 @@ export const DART = {
   length: 34,
 };
 
+/**
+ * Keyboard throws: dart speed for a Space charge of 0..1. Linear in distance
+ * (≈ speed / drag): a tap lands about halfway up, a full charge just past the
+ * top of the screen, so the whole hold is useful.
+ */
+export const chargedSpeed = (charge: number) => {
+  const maxSpeed = WORLD_H * 1.3 * DART.drag;
+  return DART.minSpeed + (maxSpeed - DART.minSpeed) * Math.min(1, Math.max(0, charge));
+};
+
 export const ABILITIES = {
   heal: { chargeTime: 25, amount: 40 },
   multi: { chargeTime: 18, count: 9, spread: 1.0 /* radians across the fan */ },

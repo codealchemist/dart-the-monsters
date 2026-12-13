@@ -230,3 +230,17 @@ input[aria-invalid='true'] { border-color: #f87171; }
   font-weight: 600;
   text-decoration: none;
 }
+
+/* desktop play: only shown (and the crosshair used) where there's a real mouse */
+.keyboard-hint { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .keyboard-hint { display: block; }
+  canvas#game { cursor: crosshair; }
+}
+kbd {
+  padding: 1px 5px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font: 600 0.85em system-ui;
+}

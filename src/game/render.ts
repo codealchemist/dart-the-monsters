@@ -1,4 +1,4 @@
-import { ATTACK_Y, LIVES } from './constants.ts';
+import { ATTACK_Y, chargedSpeed, DART, LIVES } from './constants.ts';
 import { drawDart } from './draw-dart.ts';
 import { bodyBreathe, bodyLean, drawSkin } from './skins/draw.ts';
 import { persp, type Game } from './Game.ts';
@@ -296,8 +296,8 @@ function drawPlayer(ctx: Ctx, g: Game) {
     ctx.fill();
   }
 
-  // aim preview from the hand
-  const aim = g.input.aim;
+  // aim preview from the hand (a swipe in progress, or the mouse pointer)
+  const aim = g.aim;
   if (aim && Math.hypot(aim.dx, aim.dy) > 12 && g.active) {
     const a = Math.atan2(aim.dy, aim.dx);
     const h = g.hand(a, 1);
@@ -312,6 +312,25 @@ function drawPlayer(ctx: Ctx, g: Game) {
       ctx.stroke();
     }
     ctx.setLineDash([]);
+    if (g.keys.charging) {
+      // Space held: a solid line to where the dart would stop (distance ≈ speed / drag)
+      const c = g.keys.charge;
+      const reach = chargedSpeed(c) / DART.drag;
+      const ex = h.x + Math.cos(a) * reach;
+      const ey = h.y + Math.sin(a) * reach;
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = `hsla(${50 - c * 45}, 95%, 60%, 0.85)`;
+      ctx.beginPath();
+      ctx.moveTo(h.x, h.y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   const drawn = drawSkin(
