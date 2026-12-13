@@ -18,10 +18,6 @@ export class LoadedSkin {
       .catch(() => console.warn(`Could not load skin "${def.id}"`));
   }
 
-  get loaded() {
-    return this.ready;
-  }
-
   /** Bitmap for the body or arm at `pxPerUnit` device pixels per world unit. */
   bitmap(part: 'body' | 'arm', pxPerUnit: number): CanvasImageSource | null {
     if (!this.ready) return null;

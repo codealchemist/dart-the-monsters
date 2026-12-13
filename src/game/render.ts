@@ -1,6 +1,6 @@
 import { ATTACK_Y, LIVES } from './constants.ts';
 import { drawDart } from './draw-dart.ts';
-import { drawSkin } from './skins/draw.ts';
+import { bodyBreathe, bodyLean, drawSkin } from './skins/draw.ts';
 import { persp, type Game } from './Game.ts';
 import type { Monster } from './types.ts';
 
@@ -323,8 +323,8 @@ function drawPlayer(ctx: Ctx, g: Game) {
       armAngle: g.armAngle,
       armExtend: g.armExtend,
       // lean into each throw, breathe while idle, shake when hurt
-      lean: g.throwAnim * Math.cos(g.armAngle) * 0.12,
-      breathe: 1 + Math.sin(g.time * 2.4) * 0.015,
+      lean: bodyLean(g.throwAnim, g.armAngle),
+      breathe: bodyBreathe(g.time),
       shakeX: g.hurtFlash > 0.2 ? (Math.random() - 0.5) * 4 * g.hurtFlash : 0,
       holdingDart: g.reload <= 0 && g.active,
     },

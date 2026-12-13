@@ -1,4 +1,6 @@
 import { drawDart } from '../draw-dart.ts';
+import { DEFAULT_Z } from '../../../shared/skin-manifest.ts';
+import type { Dart } from '../types.ts';
 import type { LoadedSkin } from './loaded.ts';
 import type { SkinDef } from './types.ts';
 
@@ -34,13 +36,73 @@ export function skinHand(def: SkinDef, x: number, y: number, angle: number, exte
   return { x: s.x + Math.cos(angle) * len, y: s.y + Math.sin(angle) * len };
 }
 
-/** Default drawing order of each part; a skin can override it with `z`. */
-export const DEFAULT_Z = { body: 0, arm: 1 } as const;
+export { DEFAULT_Z } from '../../../shared/skin-manifest.ts';
+
+// ------------------------------------------------------------ arm animation
+// Shared by the game and the Skin Lab, so the lab previews exactly what you play.
+
+export const ARM = {
+  /** seconds of follow-through after a throw */
+  throwTime: 0.3,
+  /** seconds before a new dart appears in the hand */
+  reload: 0.28,
+  /** reach while aiming (cocked back) */
+  cocked: 0.82,
+  /** extra reach at the start of the follow-through */
+  followThrough: 0.18,
+  /** how fast the arm turns toward its target (per second) */
+  follow: 18,
+  /** drags shorter than this (screen px) don't aim */
+  deadzone: 12,
+} as const;
+
+/** Where the arm wants to point: the aim, the throw, or a gently swaying rest. */
+export function armTarget(restAngle: number, time: number, aim: { dx: number; dy: number } | null, throwAnim: number, throwAngle: number) {
+  if (aim && Math.hypot(aim.dx, aim.dy) > ARM.deadzone) return Math.atan2(aim.dy, aim.dx);
+  if (throwAnim > 0) return throwAngle;
+  return restAngle + Math.sin(time * 2) * 0.06;
+}
+
+/** Turns `angle` toward `target` the short way round. */
+export function stepArm(angle: number, target: number, dt: number) {
+  const diff = Math.atan2(Math.sin(target - angle), Math.cos(target - angle));
+  return angle + diff * Math.min(1, dt * ARM.follow);
+}
+
+export const armExtend = (aiming: boolean, throwAnim: number) => (aiming ? ARM.cocked : 1 + ARM.followThrough * throwAnim);
+
+/** Lean into each throw, breathe while idle. */
+export const bodyLean = (throwAnim: number, armAngle: number) => throwAnim * Math.cos(armAngle) * 0.12;
+export const bodyBreathe = (time: number) => 1 + Math.sin(time * 2.4) * 0.015;
+
+// ------------------------------------------------------------ drawing
+
+/** reused every frame for the held dart, so drawing allocates nothing */
+const heldDart: Dart = { x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, owner: 'me', angle: 0, dropped: 0 };
+
+function drawArm(ctx: CanvasRenderingContext2D, arm: CanvasImageSource, def: SkinDef, pose: SkinPose) {
+  const s = skinShoulder(def, pose.x, pose.y);
+  const reach = (def.arm.handX - def.arm.pivotX) * def.scale;
+  const a = pose.armAngle;
+  if (pose.holdingDart) {
+    const len = reach * pose.armExtend + 20;
+    heldDart.x = s.x + Math.cos(a) * len;
+    heldDart.y = s.y + Math.sin(a) * len;
+    heldDart.angle = a;
+    drawDart(ctx, heldDart);
+  }
+  ctx.save();
+  ctx.translate(s.x, s.y);
+  ctx.rotate(a);
+  ctx.drawImage(arm, (pose.armExtend - 1) * reach - def.arm.pivotX * def.scale, -def.arm.pivotY * def.scale, def.arm.w * def.scale, def.arm.h * def.scale);
+  ctx.restore();
+}
 
 /**
- * Draws the shadow, then the body and the arm (with its held dart) in `z` order. Shared by the game and the Skin Lab so
- * what you calibrate is exactly what you play. `pxPerUnit` is device pixels per
- * world unit (picks the bitmap size). Returns false while images are loading.
+ * Draws the shadow, then the body and the arm (with its held dart) in `z` order.
+ * Shared by the game and the Skin Lab so what you calibrate is exactly what you
+ * play. `pxPerUnit` is device pixels per world unit (picks the bitmap size).
+ * Returns false while images are loading.
  */
 export function drawSkin(ctx: CanvasRenderingContext2D, skin: LoadedSkin, pose: SkinPose, pxPerUnit: number): boolean {
   const def = skin.def;
@@ -63,28 +125,11 @@ export function drawSkin(ctx: CanvasRenderingContext2D, skin: LoadedSkin, pose: 
   ctx.rotate(pose.lean);
   ctx.scale(1 / pose.breathe, pose.breathe);
   ctx.translate(-x, -feetY);
-
-  const drawBody = () => ctx.drawImage(body, x - def.body.anchorX * def.scale, y - def.body.anchorY * def.scale, bw, bh);
-  const drawArm = () => {
-    if (pose.holdingDart) {
-      const h = skinHand(def, x, y, pose.armAngle, pose.armExtend);
-      const a = pose.armAngle;
-      drawDart(ctx, { x: h.x + Math.cos(a) * 20, y: h.y + Math.sin(a) * 20, px: 0, py: 0, vx: 0, vy: 0, owner: 'me', angle: a, dropped: 0 });
-    }
-    const s = skinShoulder(def, x, y);
-    const ext = (pose.armExtend - 1) * (def.arm.handX - def.arm.pivotX) * def.scale;
-    ctx.save();
-    ctx.translate(s.x, s.y);
-    ctx.rotate(pose.armAngle);
-    ctx.drawImage(arm, ext - def.arm.pivotX * def.scale, -def.arm.pivotY * def.scale, def.arm.w * def.scale, def.arm.h * def.scale);
-    ctx.restore();
-  };
-  // stable sort: equal z keeps the listed order (body first)
-  const layers = [
-    { z: def.body.z ?? DEFAULT_Z.body, draw: drawBody },
-    { z: def.arm.z ?? DEFAULT_Z.arm, draw: drawArm },
-  ].sort((a, b) => a.z - b.z);
-  for (const l of layers) l.draw();
+  // equal z keeps body first
+  const armOnTop = (def.arm.z ?? DEFAULT_Z.arm) >= (def.body.z ?? DEFAULT_Z.body);
+  if (!armOnTop) drawArm(ctx, arm, def, pose);
+  ctx.drawImage(body, x - def.body.anchorX * def.scale, y - def.body.anchorY * def.scale, bw, bh);
+  if (armOnTop) drawArm(ctx, arm, def, pose);
   ctx.restore();
   return true;
 }

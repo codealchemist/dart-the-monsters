@@ -5,7 +5,7 @@ import { defineConfig, type Plugin } from 'vite';
 import type { Connect } from 'vite';
 import { handleScores, memoryHallStore } from './server/scores-core.ts';
 import { handleSignal, memoryStore } from './server/signal-core.ts';
-import { listSkins, MAX_REQUEST_BYTES, saveSkin } from './server/skin-lab-core.ts';
+import { handleSkinLab, MAX_REQUEST_BYTES } from './server/skin-lab-core.ts';
 
 /** Adapts a fetch-style handler (Request → Response) to a Connect middleware. */
 function toMiddleware(handler: (req: Request) => Promise<Response>): Connect.NextHandleFunction {
@@ -56,42 +56,16 @@ function skinLabApi(): Plugin {
     configureServer(server) {
       const root = server.config.root;
       const dirs = { skins: resolve(root, 'src/assets/skins'), art: resolve(root, 'art/skins') };
-      server.middlewares.use('/__skin-lab/skins', async (req, res) => {
-        const send = (status: number, body: unknown) => {
-          res.statusCode = status;
-          res.setHeader('Content-Type', 'application/json');
-          res.setHeader('Cache-Control', 'no-store');
-          res.end(JSON.stringify(body));
-        };
+      server.middlewares.use('/__skin-lab/skins', (req, res, next) => {
         const host = req.headers.host ?? '';
         const origin = req.headers.origin;
-        if (!LOOPBACK.has(req.socket.remoteAddress ?? '') || !LOCAL_HOST.test(host) || (origin && origin !== `http://${host}`))
-          return send(403, { error: 'The Skin Lab only saves from this computer: open it at http://localhost.' });
-        if (req.method === 'GET') return send(200, listSkins(dirs));
-        if (req.method !== 'POST') return send(405, { error: 'method not allowed' });
-        if (req.headers['x-skin-lab'] !== '1' || !req.headers['content-type']?.startsWith('application/json'))
-          return send(400, { error: 'bad request' });
-        const chunks: Buffer[] = [];
-        let size = 0;
-        for await (const c of req) {
-          size += (c as Buffer).length;
-          if (size > MAX_REQUEST_BYTES) return send(413, { error: 'images too big' });
-          chunks.push(c as Buffer);
-        }
-        let payload: unknown;
-        try {
-          payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-        } catch {
-          return send(400, { error: 'invalid JSON' });
-        }
-        try {
-          const r = saveSkin(dirs, payload);
-          send(r.status, r.body);
-        } catch (e) {
-          server.config.logger.error(`[skin-lab] ${(e as Error).message}`);
-          send(500, { error: 'could not write the files' });
-        }
+        const local = LOOPBACK.has(req.socket.remoteAddress ?? '') && LOCAL_HOST.test(host) && (!origin || origin === `http://${host}`);
+        if (local && Number(req.headers['content-length'] ?? 0) <= MAX_REQUEST_BYTES) return next();
+        res.statusCode = local ? 413 : 403;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: local ? 'images too big' : 'The Skin Lab only saves from this computer: open it at http://localhost.' }));
       });
+      server.middlewares.use('/__skin-lab/skins', toMiddleware((req) => handleSkinLab(req, dirs)));
     },
   };
 }

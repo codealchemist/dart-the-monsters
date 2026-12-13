@@ -14,7 +14,7 @@ import {
   WORLD_H,
 } from './constants.ts';
 import { SwipeInput, type Throw } from './input.ts';
-import { skinHand, skinShoulder } from './skins/draw.ts';
+import { ARM, armExtend, armTarget, skinHand, skinShoulder, stepArm } from './skins/draw.ts';
 import { getSkinId, LoadedSkin, skinById } from './skins/index.ts';
 import { render } from './render.ts';
 import type { Dart, DartOwner, FloatText, Monster, Particle } from './types.ts';
@@ -145,7 +145,7 @@ export class Game {
 
   /** Arm reach factor: cocked back while aiming, extended right after a throw. */
   get armExtend() {
-    return this.input.aim && this.active ? 0.82 : 1 + 0.18 * this.throwAnim;
+    return armExtend(!!this.input.aim && this.active, this.throwAnim);
   }
 
   hand(angle = this.armAngle, extend = this.armExtend) {
@@ -358,7 +358,7 @@ export class Game {
     this.throwAngle = angle;
     this.armAngle = angle;
     this.throwAnim = 1;
-    this.reload = 0.28;
+    this.reload = ARM.reload;
     if (this.multiArmed) {
       this.multiArmed = false;
       this.multiCharge = 0;
@@ -435,15 +435,11 @@ export class Game {
   }
 
   private updateArm(dt: number) {
-    this.throwAnim = Math.max(0, this.throwAnim - dt / 0.3);
+    this.throwAnim = Math.max(0, this.throwAnim - dt / ARM.throwTime);
     this.reload = Math.max(0, this.reload - dt);
-    const aim = this.input.aim;
-    let target = this.skin.def.restAngle + Math.sin(this.time * 2) * 0.06;
-    if (aim && this.active && Math.hypot(aim.dx, aim.dy) > 12) target = Math.atan2(aim.dy, aim.dx);
-    else if (this.throwAnim > 0) target = this.throwAngle;
-    let diff = target - this.armAngle;
-    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    this.armAngle += diff * Math.min(1, dt * 18);
+    const aim = this.active ? this.input.aim : null;
+    const target = armTarget(this.skin.def.restAngle, this.time, aim, this.throwAnim, this.throwAngle);
+    this.armAngle = stepArm(this.armAngle, target, dt);
   }
 
   private spawnMonster() {

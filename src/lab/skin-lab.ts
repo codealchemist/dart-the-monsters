@@ -6,18 +6,55 @@
 import './skin-lab.css';
 import { PLAYER_Y_FROM_BOTTOM } from '../game/constants.ts';
 import { drawDart } from '../game/draw-dart.ts';
-import { DEFAULT_Z, drawSkin, skinHand, skinShoulder } from '../game/skins/draw.ts';
+import { ARM, armExtend, armTarget, bodyBreathe, bodyLean, drawSkin, skinHand, skinShoulder, stepArm } from '../game/skins/draw.ts';
+import { manifestToDef } from '../game/skins/catalog.ts';
 // not skins/index.ts: the lab must not reload when Save writes new skin files
 import { LoadedSkin } from '../game/skins/loaded.ts';
 import { SKIN_ID_RE, SKIN_NAME_MAX, type SkinManifest } from '../../shared/skin-manifest.ts';
+import type { SavedSkin } from '../../server/skin-lab-core.ts';
 import type { SkinDef } from '../game/skins/types.ts';
-import { detectPieces, extract, hasOpaqueBorder, removeBackground, type Box, type Detection, type Img } from './sheet.ts';
+import { contains, detectPieces, extract, hasOpaqueBorder, opaqueBox, removeBackground, type Box, type Detection, type Img } from './sheet.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
+/** setPointerCapture throws if the pointer is already gone; that's harmless here. */
+function capture(el: Element, e: PointerEvent) {
+  try {
+    el.setPointerCapture(e.pointerId);
+  } catch {
+    /* pointer already gone */
+  }
+}
+
+/** Wires a file input and its drop zone to `onFile`. */
+function bindFileDrop(inputId: string, dropId: string, onFile: (f: File) => void) {
+  $<HTMLInputElement>(inputId).addEventListener('change', (e) => {
+    const f = (e.target as HTMLInputElement).files?.[0];
+    if (f) onFile(f);
+  });
+  const drop = $(dropId);
+  drop.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    drop.classList.add('over');
+  });
+  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+  drop.addEventListener('drop', (e) => {
+    e.preventDefault();
+    drop.classList.remove('over');
+    const f = e.dataTransfer?.files[0];
+    if (f) onFile(f);
+  });
+}
+
+/**
+ * Image px per world unit worth keeping: a phone draws ~0.8 CSS px per unit at up
+ * to 3x density, so ~2.5 is already sharp. More only bloats the download.
+ */
+const PX_PER_UNIT = 2.5;
+
 interface Part {
   url: string;
-  /** file extension for the generated import path */
+  /** file type: svg, png, webp or jpg */
   ext: string;
   img: HTMLImageElement;
   w: number;
@@ -37,8 +74,8 @@ const state = {
   handX: 0,
   scale: 0.5,
   restDeg: -43,
-  zBody: 0 as number,
-  zArm: 1 as number,
+  zBody: 0,
+  zArm: 1,
   /** the pieces were cut from the sheet loaded in this session */
   fromSheet: false,
   bodyMode: 'anchor' as 'anchor' | 'shoulder',
@@ -65,18 +102,8 @@ function opaqueBounds(img: HTMLImageElement, w: number, h: number) {
   c.height = Math.max(1, Math.round(h * k));
   const cx = c.getContext('2d', { willReadFrequently: true })!;
   cx.drawImage(img, 0, 0, c.width, c.height);
-  const { data } = cx.getImageData(0, 0, c.width, c.height);
-  let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
-  for (let y = 0; y < c.height; y++)
-    for (let x = 0; x < c.width; x++)
-      if (data[(y * c.width + x) * 4 + 3] > 24) {
-        if (x < x0) x0 = x;
-        if (x > x1) x1 = x;
-        if (y < y0) y0 = y;
-        if (y > y1) y1 = y;
-      }
-  if (x1 < 0) return { x: 0, y: 0, w, h };
-  return { x: x0 / k, y: y0 / k, w: (x1 - x0 + 1) / k, h: (y1 - y0 + 1) / k };
+  const b = opaqueBox({ data: cx.getImageData(0, 0, c.width, c.height).data, width: c.width, height: c.height }, 25);
+  return b ? { x: b.x / k, y: b.y / k, w: b.w / k, h: b.h / k } : { x: 0, y: 0, w, h };
 }
 
 async function loadPart(url: string, ext: string): Promise<Part> {
@@ -105,12 +132,13 @@ function guessArm(p: Part) {
 
 /**
  * Loads one piece. `points`: 'auto' keeps the calibration when the new image is
- * the same picture at another size, otherwise guesses; 'fresh' always guesses;
- * 'keep' always rescales the existing points.
+ * the same picture at another size (otherwise guesses); 'keep' always rescales
+ * the existing points.
  */
-async function loadBlob(part: 'body' | 'arm', blob: Blob, name: string, points: 'auto' | 'fresh' | 'keep' = 'auto') {
+async function loadBlob(part: 'body' | 'arm', blob: Blob, name: string, points: 'auto' | 'keep' = 'auto') {
   const loaded = await loadPart(URL.createObjectURL(blob), extOf(name, blob.type));
   const prev = state[part];
+  if (prev?.url.startsWith('blob:')) URL.revokeObjectURL(prev.url);
   state[part] = loaded;
   $(`name-${part}`).textContent = `${name} · ${loaded.w}×${loaded.h}`;
   const sameShape = prev && Math.abs(prev.w / prev.h - loaded.w / loaded.h) < 0.02;
@@ -140,20 +168,7 @@ async function setFile(part: 'body' | 'arm', file: File) {
   }
 }
 
-interface SavedSkin {
-  id: string;
-  manifest: SkinManifest;
-  version: number;
-}
 let saved: SavedSkin[] = [];
-
-const savedUrl = (s: SavedSkin, file: string) => `/src/assets/skins/${s.id}/${file}?rev=${s.version}`;
-
-function defFromSaved(s: SavedSkin): SkinDef {
-  const { file: bf, ...body } = s.manifest.body;
-  const { file: af, ...arm } = s.manifest.arm;
-  return { id: s.id, name: s.manifest.name, body: { ...body, src: savedUrl(s, bf) }, arm: { ...arm, src: savedUrl(s, af) }, scale: s.manifest.scale, restAngle: s.manifest.restAngle };
-}
 
 /** Skins on disk, from the dev server (not the bundled list, which is stale after a save). */
 async function refreshSaved(select?: string) {
@@ -167,9 +182,9 @@ async function refreshSaved(select?: string) {
 }
 
 async function loadExisting(s: SavedSkin) {
-  const def = defFromSaved(s);
-  const ext = (f: string) => f.split('.').pop()!;
-  const [body, arm] = await Promise.all([loadPart(def.body.src, ext(s.manifest.body.file)), loadPart(def.arm.src, ext(s.manifest.arm.file))]);
+  const def = manifestToDef(s.id, s.manifest, (file) => `/src/assets/skins/${s.id}/${file}?rev=${s.version}`);
+  const [body, arm] = await Promise.all([loadPart(def.body.src, extOf(s.manifest.body.file, '')), loadPart(def.arm.src, extOf(s.manifest.arm.file, ''))]);
+  for (const p of [state.body, state.arm]) if (p?.url.startsWith('blob:')) URL.revokeObjectURL(p.url);
   state.fromSheet = false;
   state.body = body;
   state.arm = arm;
@@ -182,8 +197,8 @@ async function loadExisting(s: SavedSkin) {
   state.handX = def.arm.handX * ka;
   state.scale = def.scale / kb;
   state.restDeg = Math.round((def.restAngle * 180) / Math.PI);
-  state.zBody = def.body.z ?? DEFAULT_Z.body;
-  state.zArm = def.arm.z ?? DEFAULT_Z.arm;
+  state.zBody = s.manifest.body.z;
+  state.zArm = s.manifest.arm.z;
   $('name-body').textContent = `${def.id} body · ${body.w}×${body.h}`;
   $('name-arm').textContent = `${def.id} arm · ${arm.w}×${arm.h}`;
   $<HTMLInputElement>('skin-id').value = def.id; // edit in place; Save asks before replacing
@@ -206,22 +221,24 @@ function currentDef(): SkinDef | null {
   };
 }
 
-/** Recreate the drawable skin (new images or scale) and refresh every view. */
+/** New images: recreate the drawable skin and refresh every view. */
 function rebuild() {
   const def = currentDef();
   skin = def ? new LoadedSkin(def) : null;
   refresh();
 }
 
-/** Points moved: LoadedSkin reads them from its def, so just update in place. */
+let refreshFrame = 0;
+/** Settings changed: redraw everything once, on the next frame (drags fire far more often). */
 function refresh() {
-  if (skin) {
-    const def = currentDef()!;
-    Object.assign(skin.def.body, def.body);
-    Object.assign(skin.def.arm, def.arm);
-    skin.def.restAngle = def.restAngle;
-    if (skin.def.scale !== def.scale) skin = new LoadedSkin(def); // bitmaps are sized by scale
-  }
+  if (!refreshFrame) refreshFrame = requestAnimationFrame(refreshNow);
+}
+
+function refreshNow() {
+  refreshFrame = 0;
+  // LoadedSkin reads the geometry from its def; bitmaps are cached by size, so a new scale just renders new ones
+  const def = currentDef();
+  if (skin && def) Object.assign(skin.def, { ...def, body: Object.assign(skin.def.body, def.body), arm: Object.assign(skin.def.arm, def.arm) });
   syncInputs();
   drawEditor('body');
   drawEditor('arm');
@@ -258,15 +275,9 @@ function updateWarnings() {
   const { body, arm } = state;
   if (arm && arm.bbox.h > arm.bbox.w) w.push('The arm is taller than it is wide. It must point to the right; rotate the image first.');
   if (arm && state.handX <= state.pivot.x) w.push('The hand should be to the right of the shoulder joint.');
-  // A phone draws ~0.8 CSS px per world unit at up to 3× pixel density, so ~2.5
-  // image px per unit is already sharp. Much more just bloats the download.
-  const PX_PER_UNIT = 2.5;
-  for (const p of [body, arm]) {
-    if (!p || p.ext === 'svg' || 1 / state.scale <= PX_PER_UNIT * 3) continue;
-    const pct = Math.round(state.scale * PX_PER_UNIT * 100);
-    w.push(`These images are about ${Math.round(1 / state.scale / PX_PER_UNIT)}× bigger than a phone needs. Resize both images to ~${pct}% (same amount for both, the game uses one scale) and load them again: your points are kept.`);
-    break;
-  }
+  const f = Math.min(optimizeFactors().body, optimizeFactors().arm);
+  if (f < 1 / 3)
+    w.push(`These images are about ${Math.round(1 / f)}× bigger than a phone needs. Save (or Download) shrinks them to ~${Math.round(f * 100)}% for you.`);
   for (const p of [body, arm]) if (p && p.ext === 'jpg') w.push('JPEG has no transparency; use PNG, WebP or SVG.');
   $('warnings').textContent = w.join(' ');
 }
@@ -289,13 +300,21 @@ function sizeCanvas(c: HTMLCanvasElement) {
   return { w: r.width, h: r.height, dpr };
 }
 
+const checkerTile = (() => {
+  const c = document.createElement('canvas');
+  c.width = c.height = 24;
+  const x = c.getContext('2d')!;
+  x.fillStyle = '#211934';
+  x.fillRect(0, 0, 24, 24);
+  x.fillStyle = '#2a2140';
+  x.fillRect(12, 0, 12, 12);
+  x.fillRect(0, 12, 12, 12);
+  return c;
+})();
+
 function checker(ctx: CanvasRenderingContext2D, w: number, h: number) {
-  const s = 12;
-  for (let y = 0; y < h; y += s)
-    for (let x = 0; x < w; x += s) {
-      ctx.fillStyle = (x / s + y / s) % 2 ? '#2a2140' : '#211934';
-      ctx.fillRect(x, y, s, s);
-    }
+  ctx.fillStyle = ctx.createPattern(checkerTile, 'repeat')!;
+  ctx.fillRect(0, 0, w, h);
 }
 
 function marker(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, label: string, active: boolean) {
@@ -378,11 +397,7 @@ function attachEditor(part: 'body' | 'arm') {
   };
   c.addEventListener('pointerdown', (e) => {
     dragging = true;
-    try {
-      c.setPointerCapture(e.pointerId);
-    } catch {
-      /* pointer already gone */
-    }
+    capture(c, e);
     place(e);
   });
   c.addEventListener('pointermove', (e) => dragging && place(e));
@@ -393,6 +408,9 @@ function attachEditor(part: 'body' | 'arm') {
 // ------------------------------------------------------------------ live preview
 
 const preview = $<HTMLCanvasElement>('preview');
+const zoomSelect = $<HTMLSelectElement>('zoom');
+const demoBox = $<HTMLInputElement>('demo');
+const pointsBox = $<HTMLInputElement>('show-points');
 const anim = {
   time: 0,
   armAngle: (state.restDeg * Math.PI) / 180,
@@ -409,8 +427,8 @@ function throwDart(angle: number, x: number, y: number, def: SkinDef) {
   anim.throwAngle = angle;
   anim.armAngle = angle;
   anim.throwAnim = 1;
-  anim.reload = 0.28;
-  const h = skinHand(def, x, y, angle, 1.18);
+  anim.reload = ARM.reload;
+  const h = skinHand(def, x, y, angle, armExtend(false, 1));
   const speed = 1600;
   anim.darts.push({ x: h.x + Math.cos(angle) * 12, y: h.y + Math.sin(angle) * 12, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, angle, life: 1.2 });
 }
@@ -436,7 +454,7 @@ function frame(now: number) {
   anim.time += dt;
 
   const { w, h, dpr } = sizeCanvas(preview);
-  const zoom = Number($<HTMLSelectElement>('zoom').value);
+  const zoom = Number(zoomSelect.value);
   const ctx = preview.getContext('2d')!;
   const k = dpr * zoom;
   ctx.setTransform(k, 0, 0, k, 0, 0);
@@ -467,23 +485,18 @@ function frame(now: number) {
   const x = W / 2;
   const y = H - PLAYER_Y_FROM_BOTTOM;
 
-  if ($<HTMLInputElement>('demo').checked && !anim.start) {
+  if (demoBox.checked && !anim.start) {
     anim.idleFor += dt;
     if (anim.idleFor > 0.6) demoStep(dt, def, x, y);
   }
 
-  // same easing as the game
-  anim.throwAnim = Math.max(0, anim.throwAnim - dt / 0.3);
+  // the game's own arm animation
+  anim.throwAnim = Math.max(0, anim.throwAnim - dt / ARM.throwTime);
   anim.reload = Math.max(0, anim.reload - dt);
-  let target = def.restAngle + Math.sin(anim.time * 2) * 0.06;
-  if (anim.aim && Math.hypot(anim.aim.dx, anim.aim.dy) > 12) target = Math.atan2(anim.aim.dy, anim.aim.dx);
-  else if (anim.throwAnim > 0) target = anim.throwAngle;
-  let diff = target - anim.armAngle;
-  diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-  anim.armAngle += diff * Math.min(1, dt * 18);
-  const extend = anim.aim ? 0.82 : 1 + 0.18 * anim.throwAnim;
+  anim.armAngle = stepArm(anim.armAngle, armTarget(def.restAngle, anim.time, anim.aim, anim.throwAnim, anim.throwAngle), dt);
+  const extend = armExtend(!!anim.aim, anim.throwAnim);
 
-  if (anim.aim && Math.hypot(anim.aim.dx, anim.aim.dy) > 12) {
+  if (anim.aim && Math.hypot(anim.aim.dx, anim.aim.dy) > ARM.deadzone) {
     const a = Math.atan2(anim.aim.dy, anim.aim.dx);
     const hd = skinHand(def, x, y, a, 1);
     ctx.setLineDash([8, 10]);
@@ -504,8 +517,8 @@ function frame(now: number) {
       y,
       armAngle: anim.armAngle,
       armExtend: extend,
-      lean: anim.throwAnim * Math.cos(anim.armAngle) * 0.12,
-      breathe: 1 + Math.sin(anim.time * 2.4) * 0.015,
+      lean: bodyLean(anim.throwAnim, anim.armAngle),
+      breathe: bodyBreathe(anim.time),
       shakeX: 0,
       holdingDart: anim.reload <= 0,
     },
@@ -522,7 +535,7 @@ function frame(now: number) {
   }
   anim.darts = anim.darts.filter((d) => d.life > 0);
 
-  if ($<HTMLInputElement>('show-points').checked) {
+  if (pointsBox.checked) {
     const s = skinShoulder(def, x, y);
     const hd = skinHand(def, x, y, anim.armAngle, extend);
     for (const [p, c] of [[{ x, y }, '#22d3ee'], [s, '#fb923c'], [hd, '#facc15']] as const) {
@@ -535,11 +548,7 @@ function frame(now: number) {
 }
 
 preview.addEventListener('pointerdown', (e) => {
-  try {
-    preview.setPointerCapture(e.pointerId);
-  } catch {
-    /* pointer already gone */
-  }
+  capture(preview, e);
   anim.start = { x: e.clientX, y: e.clientY };
   anim.aim = { dx: 0, dy: 0 };
 });
@@ -548,9 +557,9 @@ preview.addEventListener('pointermove', (e) => {
 });
 const release = () => {
   const def = skin?.def;
-  if (anim.start && anim.aim && def && Math.hypot(anim.aim.dx, anim.aim.dy) > 12) {
+  if (anim.start && anim.aim && def && Math.hypot(anim.aim.dx, anim.aim.dy) > ARM.deadzone) {
     const { width: w, height: h } = preview.getBoundingClientRect();
-    const zoom = Number($<HTMLSelectElement>('zoom').value);
+    const zoom = Number(zoomSelect.value);
     throwDart(Math.atan2(anim.aim.dy, anim.aim.dx), w / zoom / 2, h / zoom - PLAYER_Y_FROM_BOTTOM, def);
   }
   anim.start = null;
@@ -566,15 +575,22 @@ preview.addEventListener('pointercancel', release);
 const savedExt = (p: Part) => (p.ext === 'svg' ? 'svg' : webpSupported ? 'webp' : 'png');
 let webpSupported = document.createElement('canvas').toDataURL('image/webp').startsWith('data:image/webp');
 
-/** What Save writes as skin.json; points in the saved images' pixels. */
-function manifestFor(f: { body: number; arm: number } = { body: 1, arm: 1 }): Omit<SkinManifest, 'order'> | null {
+type Ext = { body: string; arm: string };
+
+/**
+ * What Save writes as skin.json, with points in the saved images' pixels (`f`:
+ * shrink factor per part) and the saved file types (`ext`, defaulting to the
+ * predicted ones for the preview).
+ */
+function manifestFor(f = optimizeFactors(), ext?: Ext): Omit<SkinManifest, 'order'> | null {
   const { body, arm } = state;
   if (!body || !arm) return null;
+  ext ??= { body: savedExt(body), arm: savedExt(arm) };
   const r = (n: number, k: number) => Math.round(n * k);
   return {
     name: $<HTMLInputElement>('skin-name').value.trim() || 'My skin',
-    body: { file: `body.${savedExt(body)}`, w: r(body.w, f.body), h: r(body.h, f.body), anchorX: r(state.anchor.x, f.body), anchorY: r(state.anchor.y, f.body), shoulderX: r(state.shoulder.x, f.body), shoulderY: r(state.shoulder.y, f.body), z: state.zBody },
-    arm: { file: `arm.${savedExt(arm)}`, w: r(arm.w, f.arm), h: r(arm.h, f.arm), pivotX: r(state.pivot.x, f.arm), pivotY: r(state.pivot.y, f.arm), handX: r(state.handX, f.arm), z: state.zArm },
+    body: { file: `body.${ext.body}`, w: r(body.w, f.body), h: r(body.h, f.body), anchorX: r(state.anchor.x, f.body), anchorY: r(state.anchor.y, f.body), shoulderX: r(state.shoulder.x, f.body), shoulderY: r(state.shoulder.y, f.body), z: state.zBody },
+    arm: { file: `arm.${ext.arm}`, w: r(arm.w, f.arm), h: r(arm.h, f.arm), pivotX: r(state.pivot.x, f.arm), pivotY: r(state.pivot.y, f.arm), handX: r(state.handX, f.arm), z: state.zArm },
     scale: +(state.scale / f.body).toFixed(4),
     restAngle: +((state.restDeg * Math.PI) / 180).toFixed(3),
   };
@@ -586,16 +602,14 @@ function updateOutput() {
   const name = $<HTMLInputElement>('skin-name').value.trim();
   const err = !id || SKIN_ID_RE.test(id) ? '' : 'Id: lowercase letters, digits and dashes, starting with a letter.';
   $('id-error').textContent = err || (name.length > SKIN_NAME_MAX ? `Name: at most ${SKIN_NAME_MAX} characters.` : '');
-  const m = manifestFor(optimizeFactors());
-  out.value = m
-    ? `// src/assets/skins/${id || 'my-skin'}/skin.json (Save writes it with the images)\n${JSON.stringify(m, null, 2)}`
-    : '// Load a body and an arm first.';
+  const m = manifestFor();
+  out.value = m ? JSON.stringify(m, null, 2) : '';
 }
 
 $('copy').addEventListener('click', async () => {
   const b = $<HTMLButtonElement>('copy');
   try {
-    await navigator.clipboard.writeText($<HTMLTextAreaElement>('output').value.replace(/^\/\/.*\n/, ''));
+    await navigator.clipboard.writeText($<HTMLTextAreaElement>('output').value);
     b.textContent = 'Copied';
   } catch {
     $<HTMLTextAreaElement>('output').select();
@@ -644,7 +658,7 @@ async function loadSheet(file: File) {
   try {
     const img = new Image();
     img.src = URL.createObjectURL(file);
-    await img.decode();
+    await img.decode().finally(() => URL.revokeObjectURL(img.src));
     const k = Math.min(1, MAX_SHEET / Math.max(img.naturalWidth, img.naturalHeight));
     const c = document.createElement('canvas');
     c.width = Math.round(img.naturalWidth * k);
@@ -672,11 +686,11 @@ function processSheet(redetect: boolean) {
   const tol = Number($<HTMLInputElement>('bg-tol').value);
   sheet.work = remove ? removeBackground(sheet.src, tol) : sheet.src;
   sheet.workCanvas = imgToCanvas(sheet.work);
-  sheet.detection = detectPieces(sheet.work);
+  if (redetect || !sheet.manual.body || !sheet.manual.arm) sheet.detection = detectPieces(sheet.work);
+  const d = sheet.detection;
   if (redetect) applyDetection();
-  else {
+  else if (d) {
     // keep hand-drawn boxes; refresh the auto ones from the new detection
-    const d = sheet.detection;
     if (!sheet.manual.body && d.body) ((sheet.body = d.body.box), (sheet.ids.body = d.body.ids));
     if (!sheet.manual.arm && d.arm) ((sheet.arm = d.arm.box), (sheet.ids.arm = d.arm.ids));
   }
@@ -748,11 +762,7 @@ function attachSheetEditor() {
   };
   c.addEventListener('pointerdown', (e) => {
     if (!sheet.work) return;
-    try {
-      c.setPointerCapture(e.pointerId);
-    } catch {
-      /* pointer already gone */
-    }
+    capture(c, e);
     start = toImg(e);
   });
   c.addEventListener('pointermove', update);
@@ -762,12 +772,6 @@ function attachSheetEditor() {
   });
   c.addEventListener('pointercancel', () => (start = null));
 }
-
-const inBox = (b: Box, i: number, w: number) => {
-  const x = i % w;
-  const y = (i / w) | 0;
-  return x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h;
-};
 
 /**
  * Cuts a piece out of the sheet. Detected pieces take exactly their shapes; a
@@ -780,18 +784,14 @@ function cutPiece(part: 'body' | 'arm'): Img | null {
   const box = sheet[part];
   if (!box) return null;
   const w = img.width;
-  const ids = (p: 'body' | 'arm') => new Set(sheet.ids[p]);
+  const armIds = new Set(sheet.ids.arm);
+  const bodyIds = new Set(sheet.ids.body);
   const armBox = sheet.arm;
-  const isArm =
-    sheet.manual.arm && armBox ? (i: number) => inBox(armBox, i, w) : ((s) => (i: number) => s.has(d.labels[i]))(ids('arm'));
+  const isArm = (i: number) => (sheet.manual.arm && armBox ? contains(armBox, i % w, (i / w) | 0) : armIds.has(d.labels[i]));
   const all = { x: 0, y: 0, w: img.width, h: img.height };
-  if (part === 'arm') {
-    if (sheet.manual.arm) return extract(img, box, () => true);
-    return extract(img, all, isArm);
-  }
-  const mine = ids('body');
-  const inBody = sheet.manual.body ? () => true : (i: number) => mine.has(d.labels[i]);
-  return extract(img, sheet.manual.body ? box : all, (i) => inBody(i) && !isArm(i));
+  if (part === 'arm') return sheet.manual.arm ? extract(img, box, () => true) : extract(img, all, isArm);
+  if (sheet.manual.body) return extract(img, box, (i) => !isArm(i));
+  return extract(img, all, (i) => bodyIds.has(d.labels[i]) && !isArm(i));
 }
 
 async function usePieces() {
@@ -806,11 +806,12 @@ async function usePieces() {
     status.textContent = 'One of the boxes is empty.';
     return;
   }
-  // fresh pieces: forget the previous skin's points
+  // fresh pieces: forget the previous skin's points (with no previous part, loadBlob guesses)
+  for (const p of [state.body, state.arm]) if (p?.url.startsWith('blob:')) URL.revokeObjectURL(p.url);
   state.body = null;
   state.arm = null;
-  await loadBlob('body', await canvasBlob(imgToCanvas(body)), `${sheet.name}-body.png`, 'fresh');
-  await loadBlob('arm', await canvasBlob(imgToCanvas(arm)), `${sheet.name}-arm.png`, 'fresh');
+  const [bodyBlob, armBlob] = await Promise.all([canvasBlob(imgToCanvas(body)), canvasBlob(imgToCanvas(arm))]);
+  await Promise.all([loadBlob('body', bodyBlob, `${sheet.name}-body.png`), loadBlob('arm', armBlob, `${sheet.name}-arm.png`)]);
   state.fromSheet = true;
   if (!$<HTMLInputElement>('skin-id').value) {
     const id = sheet.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').replace(/^[^a-z]+/, '').slice(0, 30);
@@ -856,9 +857,7 @@ function download(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-// Same factor for both images: the game draws them with one shared scale. A
-// phone needs ~2.5 image px per world unit; more only bloats the download.
-const PX_PER_UNIT = 2.5;
+/** Shrink factor per part: the same for both bitmaps (the game uses one scale); SVGs stay as they are. */
 function optimizeFactors() {
   const f = Math.min(1, state.scale * PX_PER_UNIT);
   return { body: state.body?.ext === 'svg' ? 1 : f, arm: state.arm?.ext === 'svg' ? 1 : f };
@@ -867,29 +866,28 @@ function optimizeFactors() {
 /** Final files: SVGs unchanged, bitmaps shrunk and encoded as WebP (PNG if unsupported). */
 async function optimizedParts() {
   const f = optimizeFactors();
-  const out: { part: 'body' | 'arm'; blob: Blob; ext: string }[] = [];
-  for (const part of ['body', 'arm'] as const) {
+  const encode = async (part: 'body' | 'arm') => {
     const p = state[part]!;
-    if (p.ext === 'svg') {
-      out.push({ part, blob: await (await fetch(p.url)).blob(), ext: 'svg' });
-      continue;
-    }
+    if (p.ext === 'svg') return { part, blob: await (await fetch(p.url)).blob(), ext: 'svg' };
     const c = resize(p.img, Math.max(1, Math.round(p.w * f[part])), Math.max(1, Math.round(p.h * f[part])));
     let blob = await canvasBlob(c, 'image/webp', 0.9);
     if (blob.type !== 'image/webp') {
       webpSupported = false; // Safari can't encode WebP
       blob = await canvasBlob(c, 'image/png');
     }
-    out.push({ part, blob, ext: blob.type === 'image/webp' ? 'webp' : 'png' });
-  }
-  return out;
+    return { part, blob, ext: blob.type === 'image/webp' ? 'webp' : 'png' };
+  };
+  const [body, arm] = await Promise.all([encode('body'), encode('arm')]);
+  return { body, arm, ext: { body: body.ext, arm: arm.ext } };
 }
 
 const kb = (b: Blob) => `${Math.max(1, Math.round(b.size / 1024))} KB`;
 
+type Parts = Awaited<ReturnType<typeof optimizedParts>>;
+
 /** Swap the lab's pieces for the optimized files, keeping the calibration. */
-async function adoptParts(parts: { part: 'body' | 'arm'; blob: Blob; ext: string }[]) {
-  for (const r of parts) if (r.ext !== 'svg') await loadBlob(r.part, r.blob, `${r.part}.${r.ext}`, 'keep');
+async function adoptParts({ body, arm }: Parts) {
+  await Promise.all([body, arm].filter((r) => r.ext !== 'svg').map((r) => loadBlob(r.part, r.blob, `${r.part}.${r.ext}`, 'keep')));
   rebuild();
 }
 
@@ -899,12 +897,12 @@ async function exportImages() {
     status.textContent = 'Load a body and an arm first.';
     return;
   }
-  const manifest = manifestFor(optimizeFactors())!;
   const parts = await optimizedParts();
-  for (const r of parts) download(r.blob, `${r.part}.${r.ext}`);
-  download(new Blob([`${JSON.stringify({ ...manifest, order: saved.length }, null, 2)}\n`], { type: 'application/json' }), 'skin.json');
+  const manifest = manifestFor(optimizeFactors(), parts.ext)!;
+  for (const r of [parts.body, parts.arm]) download(r.blob, `${r.part}.${r.ext}`);
+  download(new Blob([`${JSON.stringify(manifest, null, 2)}\n`], { type: 'application/json' }), 'skin.json');
   await adoptParts(parts);
-  status.textContent = `Downloaded ${parts.map((r) => `${r.part}.${r.ext} (${kb(r.blob)})`).join(', ')} and skin.json. Put them in src/assets/skins/<id>/.`;
+  status.textContent = `Downloaded ${[parts.body, parts.arm].map((r) => `${r.part}.${r.ext} (${kb(r.blob)})`).join(', ')} and skin.json. Put them in src/assets/skins/<id>/.`;
 }
 
 const toBase64 = (b: Blob) =>
@@ -926,20 +924,18 @@ async function saveToGame() {
   button.disabled = true;
   status.textContent = 'Saving…';
   try {
-    const manifest = manifestFor(optimizeFactors())!;
     const parts = await optimizedParts();
-    const file = async (part: 'body' | 'arm') => {
-      const r = parts.find((x) => x.part === part)!;
-      return { ext: r.ext, data: await toBase64(r.blob) };
-    };
+    const manifest = manifestFor(optimizeFactors(), parts.ext)!;
     const sheetFile = state.fromSheet && sheet.file && $<HTMLInputElement>('save-sheet').checked ? sheet.file : null;
-    const sheetExt = sheetFile?.type === 'image/webp' ? 'webp' : sheetFile?.type === 'image/jpeg' ? 'jpg' : 'png';
+    const sheetExt = sheetFile ? extOf(sheetFile.name, sheetFile.type) : '';
+    const keepSheet = sheetFile && sheetExt !== 'svg';
+    const [body, arm, sheetData] = await Promise.all([toBase64(parts.body.blob), toBase64(parts.arm.blob), keepSheet ? toBase64(sheetFile) : null]);
     const payload = {
       id,
       manifest,
-      body: await file('body'),
-      arm: await file('arm'),
-      ...(sheetFile && sheetFile.type.match(/png|webp|jpeg/) ? { sheet: { ext: sheetExt, data: await toBase64(sheetFile) } } : {}),
+      body: { ext: parts.body.ext, data: body },
+      arm: { ext: parts.arm.ext, data: arm },
+      ...(sheetData ? { sheet: { ext: sheetExt, data: sheetData } } : {}),
     };
     const post = (overwrite: boolean) =>
       fetch('/__skin-lab/skins', {
@@ -967,24 +963,7 @@ async function saveToGame() {
   }
 }
 
-$<HTMLInputElement>('file-sheet').addEventListener('change', (e) => {
-  const f = (e.target as HTMLInputElement).files?.[0];
-  if (f) void loadSheet(f);
-});
-{
-  const drop = $('drop-sheet');
-  drop.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    drop.classList.add('over');
-  });
-  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', (e) => {
-    e.preventDefault();
-    drop.classList.remove('over');
-    const f = e.dataTransfer?.files[0];
-    if (f) void loadSheet(f);
-  });
-}
+bindFileDrop('file-sheet', 'drop-sheet', (f) => void loadSheet(f));
 let tolFrame = 0;
 $('bg-tol').addEventListener('input', () => {
   cancelAnimationFrame(tolFrame);
@@ -1014,22 +993,7 @@ window.addEventListener('resize', () => drawSheet());
 // ------------------------------------------------------------------ wiring
 
 for (const part of ['body', 'arm'] as const) {
-  $<HTMLInputElement>(`file-${part}`).addEventListener('change', (e) => {
-    const f = (e.target as HTMLInputElement).files?.[0];
-    if (f) void setFile(part, f);
-  });
-  const drop = $(`drop-${part}`);
-  drop.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    drop.classList.add('over');
-  });
-  drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', (e) => {
-    e.preventDefault();
-    drop.classList.remove('over');
-    const f = e.dataTransfer?.files[0];
-    if (f) void setFile(part, f);
-  });
+  bindFileDrop(`file-${part}`, `drop-${part}`, (f) => void setFile(part, f));
   attachEditor(part);
 }
 

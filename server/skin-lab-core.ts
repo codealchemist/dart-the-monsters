@@ -120,11 +120,11 @@ export function saveSkin(dirs: SkinDirs, payload: unknown, now = new Date()): Re
   const sheet = p.sheet === undefined ? null : decode(p.sheet, SHEET_EXT, 'sheet');
   if (typeof sheet === 'string') return bad(sheet);
 
-  const existing = existsSync(join(dir, 'skin.json')) ? readManifest(dir) : null;
-  if (existsSync(dir) && p.overwrite !== true) return bad(`A skin named "${id}" already exists.`, 409);
+  const exists = existsSync(dir);
+  if (exists && p.overwrite !== true) return bad(`A skin named "${id}" already exists.`, 409);
 
   const m = typeof p.manifest === 'object' && p.manifest !== null ? (p.manifest as Record<string, unknown>) : {};
-  const order = existing?.order ?? Math.max(-1, ...listSkins(dirs).map((s) => s.manifest.order)) + 1;
+  const order = (exists ? readManifest(dir)?.order : undefined) ?? Math.max(-1, ...listSkins(dirs).map((s) => s.manifest.order)) + 1;
   const parsed = validateSkinManifest({
     ...m,
     order,
@@ -149,5 +149,36 @@ export function saveSkin(dirs: SkinDirs, payload: unknown, now = new Date()): Re
     writeAtomic(join(artDir, name), sheet.bytes);
     files.push(`art/skins/${id}/${name}`);
   }
-  return { status: existing ? 200 : 201, body: { id, files, manifest: parsed.value } };
+  return { status: exists ? 200 : 201, body: { id, files, manifest: parsed.value } };
+}
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+
+/**
+ * Fetch-style handler for /__skin-lab/skins: GET lists the skins on disk, POST
+ * saves one. Callers must only route requests from this computer here (see
+ * vite.config.ts). The custom header makes cross-site posts need a CORS
+ * preflight, which this server never approves.
+ */
+export async function handleSkinLab(req: Request, dirs: SkinDirs): Promise<Response> {
+  if (req.method === 'GET') return json(200, listSkins(dirs));
+  if (req.method !== 'POST') return json(405, { error: 'method not allowed' });
+  if (req.headers.get('x-skin-lab') !== '1' || !req.headers.get('content-type')?.startsWith('application/json'))
+    return json(400, { error: 'bad request' });
+  const text = await req.text();
+  if (text.length > MAX_REQUEST_BYTES) return json(413, { error: 'images too big' });
+  let payload: unknown;
+  try {
+    payload = JSON.parse(text);
+  } catch {
+    return json(400, { error: 'invalid JSON' });
+  }
+  try {
+    const r = saveSkin(dirs, payload);
+    return json(r.status, r.body);
+  } catch (e) {
+    console.error(`[skin-lab] ${(e as Error).message}`);
+    return json(500, { error: 'could not write the files' });
+  }
 }

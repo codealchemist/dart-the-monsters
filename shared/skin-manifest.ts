@@ -7,6 +7,8 @@
 export const SKIN_ID_RE = /^[a-z][a-z0-9-]{1,30}$/;
 export const SKIN_FILE_RE = /^(body|arm)\.(svg|png|webp)$/;
 export const SKIN_NAME_MAX = 24;
+/** Default drawing order of each part (higher on top): the arm in front of the body. */
+export const DEFAULT_Z = { body: 0, arm: 1 } as const;
 const MAX_PX = 8192;
 
 export interface SkinManifest {
@@ -21,7 +23,7 @@ export interface SkinManifest {
     anchorY: number;
     shoulderX: number;
     shoulderY: number;
-    z?: number;
+    z: number;
   };
   arm: {
     file: string;
@@ -30,7 +32,7 @@ export interface SkinManifest {
     pivotX: number;
     pivotY: number;
     handX: number;
-    z?: number;
+    z: number;
   };
   scale: number;
   restAngle: number;
@@ -66,14 +68,14 @@ export function validateSkinManifest(input: unknown): Result {
   if (ae) return { ok: false, error: ae };
   const b = body as Record<string, number> & { file: string };
   const a = arm as Record<string, number> & { file: string };
-  const z = (v: unknown) => (v === undefined ? {} : { z: v as number });
+
   return {
     ok: true,
     value: {
       name: name.trim(),
       order: (order as number | undefined) ?? 0,
-      body: { file: b.file, w: b.w, h: b.h, anchorX: b.anchorX, anchorY: b.anchorY, shoulderX: b.shoulderX, shoulderY: b.shoulderY, ...z(b.z) },
-      arm: { file: a.file, w: a.w, h: a.h, pivotX: a.pivotX, pivotY: a.pivotY, handX: a.handX, ...z(a.z) },
+      body: { file: b.file, w: b.w, h: b.h, anchorX: b.anchorX, anchorY: b.anchorY, shoulderX: b.shoulderX, shoulderY: b.shoulderY, z: b.z ?? DEFAULT_Z.body },
+      arm: { file: a.file, w: a.w, h: a.h, pivotX: a.pivotX, pivotY: a.pivotY, handX: a.handX, z: a.z ?? DEFAULT_Z.arm },
       scale,
       restAngle,
     },
