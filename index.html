@@ -39,6 +39,14 @@
   <body>
     <canvas id="game"></canvas>
 
+    <!-- solo only; the icon switches to play while paused -->
+    <button id="btn-pause" class="hidden" aria-label="Pause">
+      <svg class="pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" /></svg>
+      <svg class="play-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" /></svg>
+    </button>
+    <!-- after the wave results; its top follows the panel's bottom (main.ts) -->
+    <button id="btn-continue" class="primary hidden">Continue</button>
+
     <div id="abilities" class="hidden">
       <div class="ability-stack">
         <!-- color and icon come from the Slow time upgrade (main.ts) -->
@@ -46,11 +54,11 @@
           <span class="ring"></span><span class="key">T</span>
         </button>
         <button id="btn-heal" class="ability" style="--c:#4ade80" aria-label="Heal">
-          <span class="ring"></span><span class="icon">✚</span><span class="key">H</span>
+          <span class="ring"></span><svg class="icon filled" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.6 3.5h4.8v6.1h6.1v4.8h-6.1v6.1H9.6v-6.1H3.5V9.6h6.1z" /></svg><span class="key">H</span>
         </button>
       </div>
       <button id="btn-multi" class="ability" style="--c:#fbbf24" aria-label="Multi dart">
-        <span class="ring"></span><span class="icon">✶</span><span class="key">M</span>
+        <span class="ring"></span><svg class="icon filled" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.00 2.50L13.80 8.88L20.23 7.25L15.60 12.00L20.23 16.75L13.80 15.12L12.00 21.50L10.20 15.12L3.77 16.75L8.40 12.00L3.77 7.25L10.20 8.88Z" /></svg><span class="key">M</span>
       </button>
     </div>
 

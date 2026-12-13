@@ -3,9 +3,10 @@ import { drawDart } from './draw-dart.ts';
 import { bodyBreathe, bodyLean, drawSkin } from './skins/draw.ts';
 import type { Game } from './Game.ts';
 import { persp } from './hit.ts';
+import { HOP } from './waves.ts';
 import { BLAST_LIFE, type Blast, type Monster } from './types.ts';
 import { formatNumber, type Badge } from './upgrades.ts';
-import type { WaveReport } from './report.ts';
+import { resultsDone, type WaveReport } from './report.ts';
 import { COIN_COUNT_TIME } from './constants.ts';
 
 type Ctx = CanvasRenderingContext2D;
@@ -178,17 +179,27 @@ function drawMonster(ctx: Ctx, m: Monster, g: Game) {
   const r = m.radius * s;
   const t = g.time;
   const bob = Math.sin(t * (m.attacking ? 16 : 7) + m.phase);
-  const sx = 1 + bob * 0.07;
-  const sy = 1 - bob * 0.07;
+  let sx = 1 + bob * 0.07;
+  let sy = 1 - bob * 0.07;
+  const lift = m.lift ?? 0;
+  if (m.kind === 'jumper' && !m.attacking && m.hop) {
+    // squash down just before take-off, stretch tall in the air
+    const crouch = Math.max(0, (m.hop.t - (HOP.ground - 0.25)) / 0.25);
+    const s2 = lift > 0 ? -0.12 : m.hop.t < HOP.ground ? crouch * 0.16 : 0;
+    sx = 1 + s2;
+    sy = 1 - s2;
+  }
 
   ctx.save();
   ctx.translate(m.x, m.y);
 
-  // shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  // shadow: stays on the ground and shrinks while a jumper is up in the air
+  const up = Math.min(1, lift / (HOP.height * s || 1));
+  ctx.fillStyle = `rgba(0,0,0,${0.25 - up * 0.1})`;
   ctx.beginPath();
-  ctx.ellipse(0, r * 0.95, r * 0.9, r * 0.25, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, r * 0.95, r * 0.9 * (1 - up * 0.35), r * 0.25 * (1 - up * 0.35), 0, 0, Math.PI * 2);
   ctx.fill();
+  ctx.translate(0, -lift);
 
   const light = m.hitFlash > 0 ? 95 : 58;
   const body = `hsl(${m.hue} 70% ${light}%)`;
@@ -196,7 +207,7 @@ function drawMonster(ctx: Ctx, m: Monster, g: Game) {
 
   // feet
   ctx.fillStyle = dark;
-  const step = Math.sin(t * (m.kind === 'fast' ? 18 : 10) + m.phase) * r * 0.12;
+  const step = m.kind === 'jumper' && !m.attacking ? 0 : Math.sin(t * (m.kind === 'fast' ? 18 : 10) + m.phase) * r * 0.12;
   for (const side of [-1, 1]) {
     ctx.beginPath();
     ctx.ellipse(side * r * 0.45, r * 0.8 + (side > 0 ? step : -step), r * 0.25, r * 0.16, 0, 0, Math.PI * 2);
@@ -220,6 +231,18 @@ function drawMonster(ctx: Ctx, m: Monster, g: Game) {
       ctx.lineTo(side * r * 1.05, -r * 1.15);
       ctx.lineTo(side * r * 0.75, -r * 0.45);
       ctx.fill();
+    }
+  } else if (m.kind === 'jumper') {
+    // long ears that trail back while it's in the air
+    const sweep = lift > 0 ? 0.35 : 0.1;
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.translate(side * r * 0.35, -r * 0.7);
+      ctx.rotate(side * sweep);
+      ctx.beginPath();
+      ctx.ellipse(0, -r * 0.55, r * 0.17, r * 0.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
   } else {
     ctx.beginPath();
@@ -549,12 +572,13 @@ function drawCoin(ctx: Ctx, x: number, y: number, r: number) {
 /** Wave results: a panel whose lines slide in one at a time; the coins count up. */
 function drawReport(ctx: Ctx, g: Game, r: WaveReport, hudBottom: number) {
   const t = g.time - r.start;
-  const fadeOut = Math.min(1, (r.end - r.start - t) / 0.4);
+  const fadeOut = r.end === null ? 1 : Math.min(1, (r.end - g.time) / 0.4);
   const half = Math.min(190, g.W / 2 - 22);
   const cx = g.W / 2;
   const rowH = (l: WaveReport['lines'][number]) => (l.detail ? 62 : 44);
   const top = Math.max(g.H * 0.2, hudBottom + 30); // below the HUD badges, however many rows
-  const height = 84 + r.lines.reduce((s, l) => s + rowH(l), 0) + 10;
+  const height = 84 + r.lines.reduce((s, l) => s + rowH(l), 0) + 40; // + the hint row
+  r.panelBottom = top - 14 + height;
 
   ctx.save();
   ctx.globalAlpha = Math.max(0, Math.min(fadeIn(t), fadeOut));
@@ -597,6 +621,12 @@ function drawReport(ctx: Ctx, g: Game, r: WaveReport, hudBottom: number) {
     }
     y += rowH(l);
   }
+  // the hint row: what a tap does now
+  ctx.globalAlpha = Math.max(0, Math.min(fadeIn(t), fadeOut)) * 0.85; // with the panel
+  ctx.textAlign = 'center';
+  const done = resultsDone(r);
+  const hint = !done ? 'Tap for the next result' : r.end !== null ? `Continuing in ${Math.max(1, Math.ceil(r.end - g.time))}…` : '';
+  if (hint) text(ctx, hint, cx, y + 4, 15, '#c4b5fd', 600);
   ctx.restore();
 }
 

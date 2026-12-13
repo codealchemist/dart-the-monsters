@@ -27,11 +27,17 @@ export interface UpgradeDef {
 
 /**
  * Price of each tier, the same for every upgrade. A good run earns about 25k
- * coins by clearing wave 7, 39k by wave 8 and 89k by wave 10 (one wave less
- * earns about 15k, 25k and 60k), so in one run tier 1 needs you past wave 7,
- * tier 2 to reach wave 9 and tier 3 to reach wave 11.
+ * coins by clearing wave 7, 39k by wave 8 and 127k by wave 11 (one wave less
+ * earns about 15k, 25k and 89k), so in one run tier 1 needs you past wave 7,
+ * tier 2 to reach wave 9 and tier 3 to reach wave 12.
  */
-export const TIER_PRICES = [20_000, 32_000, 75_000] as const;
+export const TIER_PRICES = [24_000, 38_400, 90_000] as const;
+
+/**
+ * Exploding darts are the strongest upgrade, so they cost three times as much:
+ * 72,000 / 115,200 / 270,000, reached in one good run at waves 11, 12 and 15.
+ */
+export const EXPLODE_PRICES = TIER_PRICES.map((p) => p * 3);
 
 /** Regen and fan size grow by this much per tier. */
 export const PER_TIER = 0.1;
@@ -49,11 +55,14 @@ const STAR = 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1
 
 /** Slow time: lasts this long, recharges in this long once used. */
 export const SLOW = { duration: 5, chargeTime: 30, factors: [0.25, 0.5, 0.75] } as const;
-/** Exploding darts, by tier: monsters within `kill` die, those out to `damage` lose 1 HP (world units). */
+/**
+ * Exploding darts, by tier: monsters within `kill` die, those out to `damage`
+ * lose 1 HP (world units). Tier 1 starts small; tier 3 is the largest blast.
+ */
 export const EXPLODE = [
+  { kill: 25, damage: 60 },
+  { kill: 35, damage: 80 },
   { kill: 45, damage: 100 },
-  { kill: 60, damage: 125 },
-  { kill: 75, damage: 150 },
 ] as const;
 
 export const UPGRADES: readonly UpgradeDef[] = [
@@ -98,7 +107,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
     name: 'Exploding darts',
     color: '#f97316',
     icon: ICONS.explode,
-    prices: TIER_PRICES,
+    prices: EXPLODE_PRICES,
     describe: (t) => `Hits explode: kill close by, 1 damage farther out (blast size ${t})`,
     badge: (t) => `T${t}`,
   },

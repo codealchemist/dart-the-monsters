@@ -25,6 +25,12 @@ describe('findHit', () => {
     expect(findHit([far, near], { px: 500, py: 895, x: 500, y: 300 })).toBe(near);
   });
 
+  it('a jumper in the air is hit at its body, not its shadow', () => {
+    const jumper = { ...monster(500, 500, 28), kind: 'jumper', lift: 75 } as Monster;
+    expect(findHit([jumper], { px: 300, py: 500, x: 700, y: 500 })).toBeNull(); // under it
+    expect(findHit([jumper], { px: 300, py: 425, x: 700, y: 425 })).toBe(jumper);
+  });
+
   it('ignores monsters still hidden above the screen', () => {
     expect(findHit([monster(500, -40)], { px: 500, py: 100, x: 500, y: -100 })).toBeNull();
   });

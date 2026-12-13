@@ -38,9 +38,11 @@ type Line = DistributiveOmit<ReportLine, 'at'>;
 export interface WaveReport {
   title: string;
   lines: ReportLine[];
-  /** game time the report started and when it gives way to the next wave */
+  /** game time the report started, and when it moves on by itself (null: it waits for Continue) */
   start: number;
-  end: number;
+  end: number | null;
+  /** where the panel ends (world units); the renderer sets it, and the Continue button sits below */
+  panelBottom?: number;
   /** lines already revealed */
   shown: number;
   coinsDone: boolean;
@@ -57,6 +59,8 @@ export interface WaveResults {
   news: News[];
   /** game time of the clear */
   now: number;
+  /** move on by itself after a short rest (2-player, so nobody waits on a reader); else wait for Continue */
+  autoContinue: boolean;
 }
 
 export function buildReport(r: WaveResults): WaveReport {
@@ -72,7 +76,7 @@ export function buildReport(r: WaveResults): WaveReport {
     title: `Wave ${r.wave} cleared!`,
     lines: timed,
     start: r.now,
-    end: r.now + timed[timed.length - 1].at + RESULT_REST,
+    end: r.autoContinue ? r.now + timed[timed.length - 1].at + RESULT_REST : null,
     shown: 0,
     coinsDone: false,
   };
@@ -100,8 +104,28 @@ export function stepReport(r: WaveReport, now: number): ReportEvent[] {
       events.push({ type: 'coinsDone' });
     } else events.push({ type: 'coin', p });
   }
-  if (now >= r.end) events.push({ type: 'end' });
+  if (r.end !== null && now >= r.end) events.push({ type: 'end' });
   return events;
+}
+
+/** Every line is up and the coins have landed: time for Continue. */
+export const resultsDone = (r: WaveReport) => r.shown === r.lines.length && r.coinsDone;
+
+/**
+ * A tap during the results: finish the coin count if it's running, else bring
+ * the next line up now. Moves the report's clock rather than its lines, so the
+ * lines after keep their 2-second spacing; the next step plays their sounds.
+ */
+export function skipAhead(r: WaveReport, now: number) {
+  // by the report's clock, not by what's been stepped yet: two taps in one frame are two skips
+  const t = now - r.start;
+  const coin = r.lines.find((l) => l.kind === 'coins');
+  const counting = coin?.kind === 'coins' && coin.coins > 0 && t >= coin.at && t < coin.at + COIN_COUNT_TIME;
+  const target = counting ? coin.at + COIN_COUNT_TIME : r.lines.find((l) => l.at > t)?.at;
+  if (target === undefined || target <= t) return;
+  const jump = target - t + 1e-6; // a hair past, so rounding can't leave it just short
+  r.start -= jump;
+  if (r.end !== null) r.end -= jump;
 }
 
 /**

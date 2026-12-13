@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COIN_COUNT_TIME, RESULT_FIRST, RESULT_GAP, RESULT_REST } from '../src/game/constants.ts';
-import { bothDone, buildReport, stepReport, type ReportEvent, type WaveResults } from '../src/game/report.ts';
+import { bothDone, buildReport, resultsDone, skipAhead, stepReport, type ReportEvent, type WaveResults } from '../src/game/report.ts';
 
 const results = (over: Partial<WaveResults> = {}): WaveResults => ({
   wave: 3,
@@ -10,6 +10,7 @@ const results = (over: Partial<WaveResults> = {}): WaveResults => ({
   coins: 1350,
   news: [],
   now: 100,
+  autoContinue: true,
   ...over,
 });
 
@@ -65,6 +66,59 @@ describe('wave results', () => {
     const r = buildReport(results({ wave: 8, news: [{ title: 'Abilities upgraded!', detail: '…', enhancement: true }] }));
     const at = play(r, 20).find((x) => x.e.type === 'line' && x.e.line.kind === 'unlock' && x.e.line.enhancement);
     expect(at?.t).toBeCloseTo(RESULT_FIRST + RESULT_GAP * 4, 1);
+  });
+});
+
+describe('tapping through the results', () => {
+  /** Steps to `t` seconds into the report and returns the event types. */
+  const at = (r: ReturnType<typeof buildReport>, t: number) => stepReport(r, r.start + t).map((e) => e.type);
+
+  it('solo waits for Continue: no end, however long you rest', () => {
+    const r = buildReport(results({ autoContinue: false }));
+    play(r, 60);
+    expect(r.end).toBeNull();
+    expect(resultsDone(r)).toBe(true);
+  });
+
+  it('a tap brings the next line up now, and the rest keep their spacing', () => {
+    const r = buildReport(results({ autoContinue: false }));
+    const now = r.start + 0.1; // before the first line
+    skipAhead(r, now);
+    expect(stepReport(r, now).filter((e) => e.type === 'line')).toHaveLength(1);
+    // the second line is still 2 seconds after the first
+    expect(stepReport(r, now + RESULT_GAP - 0.05).some((e) => e.type === 'line')).toBe(false);
+    expect(stepReport(r, now + RESULT_GAP + 0.01).some((e) => e.type === 'line')).toBe(true);
+  });
+
+  it('a tap while the coins count finishes the count first, then shows the next line', () => {
+    const r = buildReport(results({ autoContinue: false, news: [{ title: 'Ranger unlocked!', detail: '' }] }));
+    const coinAt = r.lines[3].at;
+    play(r, coinAt + 0.2); // counting
+    expect(r.coinsDone).toBe(false);
+    let now = r.start + coinAt + 0.2;
+    skipAhead(r, now);
+    expect(stepReport(r, now).map((e) => e.type)).toEqual(['coinsDone']);
+    skipAhead(r, now);
+    expect(stepReport(r, now).map((e) => e.type)).toEqual(['line']);
+    expect(resultsDone(r)).toBe(true);
+    now += 0.01;
+    skipAhead(r, now); // nothing left: no-op
+    expect(at(r, now - r.start)).toEqual([]);
+  });
+
+  it('two taps before the next frame are two skips', () => {
+    const r = buildReport(results({ autoContinue: false }));
+    const now = r.start + 0.1;
+    skipAhead(r, now);
+    skipAhead(r, now);
+    expect(stepReport(r, now).filter((e) => e.type === 'line')).toHaveLength(2);
+  });
+
+  it('2-player still moves on by itself, sooner after a skip', () => {
+    const r = buildReport(results({ autoContinue: true }));
+    const end = r.end!;
+    skipAhead(r, r.start + 0.1);
+    expect(r.end!).toBeLessThan(end);
   });
 });
 

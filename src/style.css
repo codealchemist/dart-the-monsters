@@ -102,7 +102,22 @@ button.primary {
   color: #1c1004;
   box-shadow: 0 4px 0 #92400e;
 }
-button.back { background: none; border: none; color: #c4b5fd; font-size: 15px; padding: 12px 18px; align-self: center; min-width: 120px; }
+/* Back: a clear outlined pill with an arrow, set apart from the screen above it */
+button.back {
+  align-self: center;
+  min-width: 160px;
+  margin: 14px 0 6px;
+  padding: 13px 30px;
+  border-radius: 999px;
+  border: 2px solid rgba(196, 181, 253, 0.55);
+  background: rgba(196, 181, 253, 0.12);
+  color: #ede9fe;
+  font-size: 17px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+}
+/* decorative: the empty alt text keeps screen readers from saying "left arrow" (the first line is the fallback) */
+button.back::before { content: '←'; content: '←' / ''; margin-right: 8px; }
+@media (hover: hover) { button.back:hover { background: rgba(196, 181, 253, 0.22); border-color: #c4b5fd; } }
 
 input {
   font: inherit;
@@ -148,6 +163,34 @@ input {
 .pic i.p2 { background: #0ea5e9; }
 .pic i.flip { transform: rotate(180deg); }
 
+#btn-pause {
+  position: fixed;
+  top: calc(var(--sat) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(10, 5, 25, 0.55);
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+#btn-pause svg { width: 18px; height: 18px; stroke: #ede9fe; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+#btn-pause .play-icon { display: none; fill: #ede9fe; stroke-width: 2; }
+#btn-pause.paused .pause-icon { display: none; }
+#btn-pause.paused .play-icon { display: block; }
+#btn-continue {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(260px, 70vw);
+  animation: continue-in 0.3s ease-out;
+}
+@keyframes continue-in { from { opacity: 0; transform: translate(-50%, 8px); } }
+
 #abilities {
   align-items: flex-end;
   position: fixed;
@@ -170,6 +213,9 @@ input {
   border: none;
   background: rgba(10, 5, 25, 0.55);
   touch-action: none;
+  /* the icon sits dead centre by layout, not by font metrics (they differ per phone) */
+  display: grid;
+  place-items: center;
 }
 .ability .ring {
   position: absolute;
@@ -179,16 +225,17 @@ input {
   -webkit-mask: radial-gradient(circle, transparent 60%, #000 62%);
   mask: radial-gradient(circle, transparent 60%, #000 62%);
 }
-.ability .icon { font-size: 28px; color: var(--c); opacity: 0.45; }
+.ability .icon { opacity: 0.45; }
 .ability .key { position: absolute; bottom: -2px; right: -2px; font-size: 11px; opacity: 0.5; }
 @media (pointer: coarse) { .ability .key { display: none; } }
 .ability.ready .icon { opacity: 1; }
 .ability.ready { box-shadow: 0 0 18px var(--c); animation: ready 1s infinite alternate; }
 .ability.armed { background: var(--c); }
-.ability.armed .icon { color: #1c1004; }
 @keyframes ready { to { box-shadow: 0 0 4px var(--c); } }
-svg.icon { width: 30px; height: 30px; fill: none; stroke: var(--c); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+svg.icon { display: block; width: 30px; height: 30px; fill: none; stroke: var(--c); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+svg.icon.filled { fill: var(--c); stroke: none; }
 .ability.armed svg.icon { stroke: #1c1004; }
+.ability.armed svg.icon.filled { fill: #1c1004; }
 .ability-stack { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 #btn-slow { width: 58px; height: 58px; }
 

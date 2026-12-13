@@ -16,13 +16,13 @@ import {
 import { MouseKeyInput, SwipeInput, type Throw } from './input.ts';
 import { ARM, armExtend, armTarget, skinHand, skinShoulder, stepArm } from './skins/draw.ts';
 import { getSkinId, LoadedSkin, skinById } from './skins/index.ts';
-import { findHit, persp } from './hit.ts';
+import { bodyY, findHit, persp } from './hit.ts';
 import { abilitiesUpgraded, recordWaveCleared } from './progress.ts';
 import { activeBadges, addCoins, coinsForWave, ENHANCED, getTiers, playerStats, type Badge, type Tiers } from './upgrades.ts';
 import { render } from './render.ts';
-import { bothDone, buildReport, stepReport, type News, type WaveReport } from './report.ts';
+import { bothDone, buildReport, resultsDone, skipAhead, stepReport, type News, type WaveReport } from './report.ts';
 import { BLAST_LIFE, type Blast, type Dart, type DartOwner, type FloatText, type Monster, type Particle } from './types.ts';
-import { KIND_STATS, pickKind, spawnTimes, waveConfig, type WaveConfig } from './waves.ts';
+import { HOP, JUMPER_WAVE, KIND_STATS, pickKind, spawnTimes, waveConfig, type WaveConfig } from './waves.ts';
 
 export interface Partner {
   role: Role;
@@ -159,14 +159,21 @@ export class Game {
       if (document.hidden && !this.partner && this.state !== 'over' && this.state !== 'idle') this.paused = true;
     });
     window.addEventListener('keydown', (e) => {
+      if (e.repeat) return; // a held key acts once, not on every repeat
       if (e.key === 'h' || e.key === 'H') this.useHeal();
       else if (e.key === 'm' || e.key === 'M') this.toggleMulti();
       else if (e.key === 't' || e.key === 'T') this.useSlow();
-      else if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && !this.partner) this.paused = !this.paused;
+      else if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') this.togglePause();
+      else if (e.key === 'Enter' && this.state === 'results') {
+        e.preventDefault(); // a focused button (e.g. pause) would be pressed by this Enter too
+        if (this.resultsDone) this.continueAfterResults();
+        else this.skipResult();
+      }
     });
     canvas.addEventListener('pointerdown', () => {
       sfx.unlock();
       if (this.paused) this.paused = false;
+      else if (this.state === 'results') this.skipResult();
     });
     this.resize();
     this.raf = requestAnimationFrame(this.frame);
@@ -279,7 +286,8 @@ export class Game {
     this.pendingWave = n;
     this.intermissionLeft = INTERMISSION;
     this.state = 'intermission';
-    this.showBanner(`Wave ${n}`, sub ?? `${this.waveCfg.count} monsters incoming`, INTERMISSION + 0.8);
+    const intro = n === JUMPER_WAVE ? 'Watch out: jumping monsters!' : `${this.waveCfg.count} monsters incoming`;
+    this.showBanner(`Wave ${n}`, sub ?? intro, INTERMISSION + 0.8);
   }
 
   private startWave() {
@@ -306,9 +314,32 @@ export class Game {
     addCoins(coins);
     this.coinsEarned += coins;
     const news = this.recordProgress();
-    this.report = buildReport({ wave: n, kills: this.waveKills, points, bonus, coins, news, now: this.time });
+    this.report = buildReport({ wave: n, kills: this.waveKills, points, bonus, coins, news, now: this.time, autoContinue: !!this.partner });
     this.banner = null;
     this.state = 'results';
+  }
+
+  /** Pausing is solo only: a 2-player game keeps running for the partner. */
+  get canPause() {
+    return this.active && !this.partner;
+  }
+
+  togglePause() {
+    if (this.canPause) this.paused = !this.paused;
+  }
+
+  /** All results are up: the Continue button shows. */
+  get resultsDone() {
+    return this.state === 'results' && !!this.report && resultsDone(this.report);
+  }
+
+  /** A tap during the results: the next line now (or finish the coin count). */
+  skipResult() {
+    if (this.report && !this.paused) skipAhead(this.report, this.time);
+  }
+
+  continueAfterResults() {
+    if (this.resultsDone && !this.paused) this.finishReport();
   }
 
   /** Reveals result lines on time (with their sounds), counts the coins up, then moves on. */
@@ -587,9 +618,9 @@ export class Game {
     sfx.boom();
     for (const m of this.monsters.slice()) {
       if (m.hp <= 0 || m.y < -m.radius) continue; // already killed, or not on screen yet
-      const gap = Math.hypot(m.x - x, m.y - y) - m.radius * persp(m.y);
-      if (gap <= kill) this.hitMonster(m, d, m.x, m.y, m.hp);
-      else if (gap <= damage) this.hitMonster(m, d, m.x, m.y, 1);
+      const gap = Math.hypot(m.x - x, bodyY(m) - y) - m.radius * persp(m.y);
+      if (gap <= kill) this.hitMonster(m, d, m.x, bodyY(m), m.hp);
+      else if (gap <= damage) this.hitMonster(m, d, m.x, bodyY(m), 1);
     }
   }
 
@@ -687,7 +718,7 @@ export class Game {
       radius: r,
       hp: st.hp,
       maxHp: st.hp,
-      hue: kind === 'tank' ? 270 + Math.random() * 30 : kind === 'fast' ? 0 + Math.random() * 40 : 90 + Math.random() * 120,
+      hue: { tank: 270 + Math.random() * 30, fast: Math.random() * 40, jumper: 315 + Math.random() * 25, blob: 90 + Math.random() * 120 }[kind],
       wobbleAmp: 10 + Math.random() * 40,
       wobbleFreq: 1 + Math.random() * 2.5,
       phase: Math.random() * Math.PI * 2,
@@ -701,7 +732,8 @@ export class Game {
   private updateMonsters(dt: number) {
     let attackers = 0;
     for (const m of this.monsters) {
-      if (!m.attacking) {
+      if (!m.attacking && m.kind === 'jumper') this.hop(m, dt);
+      else if (!m.attacking) {
         const prog = Math.min(1, Math.max(0, m.y / ATTACK_Y));
         m.y += m.speed * (0.7 + 0.6 * prog) * dt;
         // drift toward the player as they get closer
@@ -723,6 +755,44 @@ export class Game {
       this.hurtFlash = Math.min(1, this.hurtFlash + dt * 3);
       if (Math.floor(before / 10) !== Math.floor(this.health / 10)) sfx.hurt();
       if (this.health <= 0) this.loseLife();
+    }
+  }
+
+  /**
+   * A jumper's move: crouch on the ground, then leap forward and to the side.
+   * It covers the same ground on average as a walker of its speed, all in the
+   * air part of the hop; its last leaps land it on its attack spot.
+   */
+  private hop(m: Monster, dt: number) {
+    const h = (m.hop ??= { t: Math.random() * HOP.ground, fromX: m.x, toX: m.x });
+    const wasGround = h.t < HOP.ground;
+    h.t += dt;
+    if (h.t < HOP.ground) {
+      m.lift = 0;
+      return;
+    }
+    const prog = Math.min(1, Math.max(0, m.y / ATTACK_Y));
+    if (wasGround) {
+      // take off: somewhere to the side, closer to the attack spot the nearer it gets
+      const r = m.radius;
+      const side = Math.min(this.W - r, Math.max(r, m.x + (Math.random() * 2 - 1) * HOP.side));
+      h.fromX = m.x;
+      h.toX = side + (m.attackX - side) * prog;
+    }
+    const p = Math.min(1, (h.t - HOP.ground) / HOP.air);
+    m.y += m.speed * (0.7 + 0.6 * prog) * dt * ((HOP.ground + HOP.air) / HOP.air);
+    m.x = h.fromX + (h.toX - h.fromX) * (1 - (1 - p) * (1 - p)); // eases into the landing
+    m.lift = Math.sin(Math.PI * p) * HOP.height * persp(m.y);
+    if (p >= 1) {
+      h.t = 0;
+      m.lift = 0;
+      m.baseX = m.x;
+    }
+    if (m.y >= m.attackY) {
+      m.attacking = true;
+      m.y = m.attackY;
+      m.attackX = m.x; // chews where it lands
+      m.lift = 0;
     }
   }
 
@@ -790,15 +860,15 @@ export class Game {
     }
     sfx.kill();
     this.monsters = this.monsters.filter((o) => o !== m);
-    this.burst(m.x, m.y, `hsl(${m.hue} 75% 60%)`, 18);
+    this.burst(m.x, bodyY(m), `hsl(${m.hue} 75% 60%)`, 18);
     const pts = Math.round(KIND_STATS[m.kind].points * (1 + (this.wave - 1) * 0.15));
     if (d.owner === 'me') {
       this.waveKills++;
       this.addScore(pts);
-      this.texts.push({ x: m.x, y: m.y, text: `+${pts}`, life: 0.9, color: '#fde68a' });
+      this.texts.push({ x: m.x, y: bodyY(m), text: `+${pts}`, life: 0.9, color: '#fde68a' });
     } else {
       this.partner?.send({ t: 'credit', pts });
-      this.texts.push({ x: m.x, y: m.y, text: `+${pts}`, life: 0.9, color: '#7dd3fc' });
+      this.texts.push({ x: m.x, y: bodyY(m), text: `+${pts}`, life: 0.9, color: '#7dd3fc' });
     }
   }
 

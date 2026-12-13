@@ -26,6 +26,8 @@ const abilities = $('abilities');
 const btnHeal = $('btn-heal');
 const btnMulti = $('btn-multi');
 const btnSlow = $('btn-slow');
+const btnPause = $('btn-pause');
+const btnContinue = $('btn-continue');
 /** the buttons the wave-8 enhancement improves */
 const enhanceable = [btnHeal, btnMulti];
 const slowDef = upgradeById('slow');
@@ -72,6 +74,14 @@ const game = new Game($<HTMLCanvasElement>('game'), {
       btnSlow.classList.toggle('armed', active);
     }
     abilities.classList.toggle('hidden', !g.active);
+    btnPause.classList.toggle('hidden', !g.canPause);
+    btnPause.classList.toggle('paused', g.paused);
+    const pauseLabel = g.paused ? 'Resume' : 'Pause';
+    if (btnPause.getAttribute('aria-label') !== pauseLabel) btnPause.setAttribute('aria-label', pauseLabel);
+    // Continue: under the results panel once every line is up
+    const showContinue = g.resultsDone && !g.paused;
+    btnContinue.classList.toggle('hidden', !showContinue);
+    if (showContinue) btnContinue.style.top = `${Math.round((g.report!.panelBottom ?? 600) * g.scale + 14)}px`;
   },
 });
 
@@ -592,6 +602,17 @@ btnMulti.addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   game.toggleMulti();
 });
+btnPause.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  e.preventDefault(); // no focus from a tap or click, so a later Enter or Space doesn't press it
+  game.togglePause();
+});
+btnPause.addEventListener('click', (e) => {
+  // keyboard (Enter/Space on the focused button); a tap already toggled on pointerdown
+  if (e.detail === 0) game.togglePause();
+});
+btnContinue.addEventListener('pointerdown', (e) => e.stopPropagation()); // not a tap on the field
+btnContinue.addEventListener('click', () => game.continueAfterResults());
 btnSlow.addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   game.useSlow();

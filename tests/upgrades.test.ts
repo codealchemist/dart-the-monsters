@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ABILITIES } from '../src/game/constants.ts';
-import { KIND_STATS, waveConfig } from '../src/game/waves.ts';
+import { averagePoints, waveConfig } from '../src/game/waves.ts';
 import {
   activeBadges,
   addCoins,
   buy,
   coinsForWave,
   formatCoins,
+  EXPLODE_PRICES,
   TIER_PRICES,
   getCoins,
   getTiers,
@@ -44,18 +45,23 @@ describe('dart coins and the shop', () => {
     expect(formatCoins(999_999)).toBe('999.9K');
   });
 
-  it('prices tiers by how far one good run gets: past wave 7, 9 and 11', () => {
+  it('prices tiers by how far one good run gets: past wave 7, 9 and 12', () => {
     // expected points of a wave where every monster dies (the kind mix averaged), plus the clear bonus
     const wavePoints = (w: number) => {
       const c = waveConfig(w);
-      const avg = c.tankChance * KIND_STATS.tank.points + c.fastChance * KIND_STATS.fast.points + (1 - c.tankChance - c.fastChance) * KIND_STATS.blob.points;
-      return Math.round(c.count * avg * (1 + (w - 1) * 0.15)) + 50 * w;
+      return Math.round(c.count * averagePoints(c) * (1 + (w - 1) * 0.15)) + 50 * w;
     };
     const run = (lastCleared: number) => Array.from({ length: lastCleared }, (_, i) => coinsForWave(i + 1, wavePoints(i + 1))).reduce((a, b) => a + b, 0);
-    // [waves cleared to afford it, i.e. reaching wave 8, 9 and 11]
-    for (const [i, cleared] of [7, 8, 10].entries()) {
+    // waves cleared to afford each tier, i.e. reaching wave 8, 9 and 12
+    for (const [i, cleared] of [7, 8, 11].entries()) {
       expect(run(cleared)).toBeGreaterThanOrEqual(TIER_PRICES[i]);
       expect(run(cleared - 1)).toBeLessThan(TIER_PRICES[i]);
+    }
+    // exploding darts cost three times as much: reaching wave 11, 12 and 15
+    expect(upgradeById('explode').prices).toEqual([72_000, 115_200, 270_000]);
+    for (const [i, cleared] of [10, 11, 14].entries()) {
+      expect(run(cleared)).toBeGreaterThanOrEqual(EXPLODE_PRICES[i]);
+      expect(run(cleared - 1)).toBeLessThan(EXPLODE_PRICES[i]);
     }
   });
 
@@ -76,9 +82,9 @@ describe('dart coins and the shop', () => {
   });
 
   it("refuses a purchase the player can't afford, and charges nothing", () => {
-    addCoins(18_500);
+    addCoins(70_500);
     expect(buy('explode')).toEqual({ ok: false, error: 'Needs 1,500 more dart coins.' });
-    expect(getCoins()).toBe(18_500);
+    expect(getCoins()).toBe(70_500);
     expect(getTiers().explode).toBe(0);
   });
 
@@ -120,7 +126,11 @@ describe('playerStats', () => {
     expect(playerStats(false, tiers({ pierce: 2 })).pierce).toBe(2);
     const e = [1, 2, 3].map((t) => playerStats(false, tiers({ explode: t })).explode!);
     for (const x of e) expect(x.damage).toBeGreaterThan(x.kill);
-    expect(e[2].kill).toBeGreaterThan(e[0].kill);
+    expect(e[1].kill).toBeGreaterThan(e[0].kill);
+    expect(e[2].kill).toBeGreaterThan(e[1].kill);
+    // tier 3 is the largest blast, the size tier 1 used to be; tier 1 starts smaller
+    expect(e[2]).toEqual({ kill: 45, damage: 100 });
+    expect(e[0]).toEqual({ kill: 25, damage: 60 });
   });
 
   it('shows a badge for the enhancement and each owned upgrade', () => {

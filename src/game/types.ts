@@ -1,4 +1,4 @@
-export type MonsterKind = 'blob' | 'fast' | 'tank';
+export type MonsterKind = 'blob' | 'fast' | 'tank' | 'jumper';
 
 export interface Monster {
   id: number;
@@ -18,6 +18,10 @@ export interface Monster {
   attackX: number;
   attackY: number;
   hitFlash: number;
+  /** jumpers: how high the body is off the ground right now (world units; the shadow stays on the ground) */
+  lift?: number;
+  /** jumpers: where they are in the current hop */
+  hop?: { t: number; fromX: number; toX: number };
 }
 
 export type DartOwner = 'me' | 'partner';
