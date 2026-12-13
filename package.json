@@ -8,7 +8,9 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "test": "vitest run",
-    "netlify:dev": "netlify dev"
+    "netlify:dev": "netlify dev",
+    "deploy": "netlify deploy --build --prod",
+    "deploy:preview": "netlify deploy --build"
   },
   "dependencies": {
     "@netlify/blobs": "^11.1.13",

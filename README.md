@@ -55,10 +55,14 @@ To test multiplayer on two phones locally, run `npm run dev` and open the
 ## Deploy
 
 ```bash
-netlify deploy --build --prod
+npm run deploy:preview  # draft deploy with a unique preview URL
+npm run deploy          # production deploy
 ```
 
-Netlify Blobs needs no configuration when it runs on Netlify.
+Both use the Netlify CLI (`npm i -g netlify-cli`). The first run asks you to log in
+and to link or create a site. To do that up front, run `netlify login` and then
+`netlify link` or `netlify init`. Netlify Blobs needs no configuration when it runs
+on Netlify.
 
 ## Layout
 
