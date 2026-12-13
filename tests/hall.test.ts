@@ -16,9 +16,14 @@ describe('insertEntry', () => {
   });
   it('keeps one row per name (case-insensitive), with the best score', () => {
     let list = insertEntry([], e('Brave Worm', 100)).list;
-    expect(insertEntry(list, e('brave worm', 50)).rank).toBeNull();
+    expect(insertEntry(list, e('brave worm', 50))).toMatchObject({ rank: null, best: { rank: 1, score: 100 } });
     list = insertEntry(list, e('BRAVE WORM', 300)).list;
     expect(list).toEqual([e('BRAVE WORM', 300)]);
+  });
+  it("reports the player's better entry when a lower score doesn't replace it", () => {
+    const list = [e('A', 900), e('B', 500), e('C', 300)];
+    expect(insertEntry(list, e('b', 100))).toMatchObject({ rank: null, best: { rank: 2, score: 500 } });
+    expect(insertEntry(list, e('Z', 1)).best).toBeUndefined();
   });
   it('breaks ties by who scored first', () => {
     let list = insertEntry([], e('A', 100, 1)).list;

@@ -58,8 +58,8 @@ export async function handleScores(req: Request, store: HallStore, now = Date.no
   const entry: HallEntry = { ...result.entry, at: now };
   for (let attempt = 0; attempt < RETRIES; attempt++) {
     const { list, etag } = await store.read();
-    const { list: next, rank } = insertEntry(sanitize(list), entry);
-    if (rank === null) return json(200, { rank: null, entries: next });
+    const { list: next, rank, best } = insertEntry(sanitize(list), entry);
+    if (rank === null) return json(200, { rank: null, best, entries: next });
     if (await store.write(next, etag)) return json(201, { rank, entries: next });
   }
   return json(503, { error: 'The hall of fame is busy. Try again.' });

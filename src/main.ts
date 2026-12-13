@@ -76,6 +76,7 @@ function layoutHint(cfg: LinkConfig, role: 'host' | 'guest'): string {
 // ------------------------------------------------------------------ game start
 
 async function startGame(c: Connection | null, cfg: LinkConfig | null) {
+  reportId++; // a save still in flight belongs to the last game
   sfx.unlock();
   let partner: Partner | null = null;
   if (c && cfg) {
@@ -217,7 +218,11 @@ $('name-form').addEventListener('submit', (e) => {
 
 // ------------------------------------------------------------------ hall of fame
 
+/** Bumped for every game over, so a slow save can't overwrite a newer game's status. */
+let reportId = 0;
+
 async function reportSoloScore(score: number, wave: number) {
+  const id = ++reportId;
   const status = $('over-hall');
   const hallBtn = $('btn-over-hall');
   status.textContent = '';
@@ -225,14 +230,21 @@ async function reportSoloScore(score: number, wave: number) {
   const name = getPlayerName();
   if (conn || !name || score < 1) return;
   status.textContent = 'Saving to the hall of fame…';
+  let text: string;
   try {
-    const { rank } = await submitScore(name, score, wave);
-    status.textContent = rank ? `${name} is #${rank} in the hall of fame!` : `Not in the top 100 this time, ${name}.`;
+    const { rank, best } = await submitScore(name, score, wave);
+    text = rank
+      ? `${name} is #${rank} in the hall of fame!`
+      : best
+        ? `Your best is still #${best.rank} with ${best.score.toLocaleString()}, ${name}.`
+        : `Not in the top 100 this time, ${name}.`;
   } catch (e) {
-    status.textContent = (e as { permanent?: boolean }).permanent
+    text = (e as { permanent?: boolean }).permanent
       ? (e as Error).message
       : "Couldn't reach the hall of fame. Your score will be sent next time you're online.";
   }
+  if (id !== reportId) return;
+  status.textContent = text;
   hallBtn.classList.remove('hidden');
 }
 

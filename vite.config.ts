@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import type { ServerResponse } from 'node:http';
 import { join, relative, resolve, sep } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import type { Connect } from 'vite';
@@ -7,19 +8,44 @@ import { handleScores, memoryHallStore } from './server/scores-core.ts';
 import { handleSignal, memoryStore } from './server/signal-core.ts';
 import { handleSkinLab, MAX_REQUEST_BYTES } from './server/skin-lab-core.ts';
 
-/** Adapts a fetch-style handler (Request → Response) to a Connect middleware. */
-function toMiddleware(handler: (req: Request) => Promise<Response>): Connect.NextHandleFunction {
+/**
+ * Adapts a fetch-style handler (Request → Response) to a Connect middleware.
+ * Reads at most `maxBytes` of body (counted as it arrives, so a chunked request
+ * without Content-Length can't get around it), and answers 500 instead of
+ * leaving the request hanging if the handler throws.
+ */
+function toMiddleware(handler: (req: Request) => Promise<Response>, maxBytes = 64 * 1024): Connect.NextHandleFunction {
+  const reply = (res: ServerResponse, status: number, error: string) => {
+    res.statusCode = status;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ error }));
+  };
   return async (req, res) => {
-    const chunks: Buffer[] = [];
-    for await (const c of req) chunks.push(c as Buffer);
-    const method = req.method ?? 'GET';
-    const body = method === 'GET' || method === 'HEAD' || !chunks.length ? undefined : Buffer.concat(chunks).toString('utf8');
-    const headers = new Headers();
-    for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
-    const response = await handler(new Request(`http://localhost${req.originalUrl ?? req.url}`, { method, headers, body }));
-    res.statusCode = response.status;
-    response.headers.forEach((v, k) => res.setHeader(k, v));
-    res.end(await response.text());
+    try {
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const c of req) {
+        size += (c as Buffer).length;
+        if (size > maxBytes) {
+          reply(res, 413, 'request too large');
+          req.destroy();
+          return;
+        }
+        chunks.push(c as Buffer);
+      }
+      const method = req.method ?? 'GET';
+      const body = method === 'GET' || method === 'HEAD' || !chunks.length ? undefined : Buffer.concat(chunks).toString('utf8');
+      const headers = new Headers();
+      for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
+      const response = await handler(new Request(`http://localhost${req.originalUrl ?? req.url}`, { method, headers, body }));
+      res.statusCode = response.status;
+      response.headers.forEach((v, k) => res.setHeader(k, v));
+      res.end(await response.text());
+    } catch (e) {
+      console.error(`[api] ${req.method} ${req.originalUrl ?? req.url}: ${(e as Error).message}`);
+      if (!res.headersSent) reply(res, 500, 'server error');
+      else res.end();
+    }
   };
 }
 
@@ -65,7 +91,7 @@ function skinLabApi(): Plugin {
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ error: local ? 'images too big' : 'The Skin Lab only saves from this computer: open it at http://localhost.' }));
       });
-      server.middlewares.use('/__skin-lab/skins', toMiddleware((req) => handleSkinLab(req, dirs)));
+      server.middlewares.use('/__skin-lab/skins', toMiddleware((req) => handleSkinLab(req, dirs), MAX_REQUEST_BYTES));
     },
   };
 }

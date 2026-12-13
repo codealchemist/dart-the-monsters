@@ -47,17 +47,22 @@ export function validateSubmission(body: unknown): SubmissionResult {
  * Adds an entry, keeping one row per player name (their best) and only the top
  * HALL_SIZE scores; lower scores rotate out as better ones arrive. Returns the
  * new list and the entry's 1-based rank, or null if it didn't make the board
- * (or the player already has a better score on it).
+ * (or the player already has a better score on it: then `best` is that entry's
+ * rank and score).
  */
-export function insertEntry(list: HallEntry[], entry: HallEntry): { list: HallEntry[]; rank: number | null } {
+export function insertEntry(
+  list: HallEntry[],
+  entry: HallEntry,
+): { list: HallEntry[]; rank: number | null; best?: { rank: number; score: number } } {
   const key = nameKey(entry.name);
-  const existing = list.find((e) => nameKey(e.name) === key);
-  if (existing && existing.score >= entry.score) return { list, rank: null };
+  const index = list.findIndex((e) => nameKey(e.name) === key);
+  const existing = list[index];
+  if (existing && existing.score >= entry.score) return { list, rank: null, best: { rank: index + 1, score: existing.score } };
   const next = list.filter((e) => nameKey(e.name) !== key);
   next.push(entry);
   // higher score first; on ties the earlier score keeps its place
   next.sort((a, b) => b.score - a.score || a.at - b.at);
   const trimmed = next.slice(0, HALL_SIZE);
-  const index = trimmed.indexOf(entry);
-  return { list: trimmed, rank: index === -1 ? null : index + 1 };
+  const at = trimmed.indexOf(entry);
+  return { list: trimmed, rank: at === -1 ? null : at + 1 };
 }

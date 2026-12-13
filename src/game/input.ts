@@ -129,7 +129,7 @@ export class MouseKeyInput {
     });
     window.addEventListener('keydown', this.down);
     window.addEventListener('keyup', this.up);
-    window.addEventListener('blur', () => (this.chargeStart = null));
+    window.addEventListener('blur', () => this.cancel());
   }
 
   /** cursor relative to the throw origin (CSS px); null when the mouse isn't over the game */
@@ -141,6 +141,11 @@ export class MouseKeyInput {
 
   get charging() {
     return this.chargeStart !== null;
+  }
+
+  /** Drops a charge in progress (the game paused or ended while Space was held). */
+  cancel() {
+    this.chargeStart = null;
   }
 
   /** 0..1 while Space is held */

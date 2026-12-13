@@ -106,6 +106,8 @@ export class Game {
   readonly keys: MouseKeyInput;
   readonly ctx: CanvasRenderingContext2D;
   private throwCd = 0;
+  /** a keyboard throw released during the cooldown, fired as soon as it ends */
+  private queuedThrow: Throw | null = null;
   private nextId = 1;
   private lastFrame = 0;
   private raf = 0;
@@ -226,6 +228,7 @@ export class Game {
   stop() {
     this.state = 'idle';
     this.paused = false;
+    this.queuedThrow = null;
     this.partner = null;
     this.monsters = [];
     this.darts = [];
@@ -369,7 +372,13 @@ export class Game {
   // ---------------------------------------------------------------- throwing
 
   private onThrow = (t: Throw) => {
-    if (!this.active || this.paused || this.throwCd > 0) return;
+    if (!this.active || this.paused) return;
+    if (this.throwCd > 0) {
+      // A swipe can be redone, but a Space press shouldn't just vanish: keep it.
+      if (t.charge !== undefined) this.queuedThrow = t;
+      return;
+    }
+    this.queuedThrow = null;
     this.throwCd = DART.cooldown;
     const speed =
       t.charge === undefined
@@ -396,14 +405,24 @@ export class Game {
     const h = this.hand(this.throwAngle, 1.18);
     const x = h.x + Math.cos(angle) * 12;
     const y = h.y + Math.sin(angle) * 12;
-    // The dart appears at the hand, an arm's length out. Sweep its first stretch
-    // from the shoulder so a monster within the arm's swing (they stop right next
-    // to the player) is hit instead of being skipped over.
+    const d: Dart = { x, y, px: x, py: y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, owner, angle, dropped: 0 };
+    // The dart appears at the hand, an arm's length out. Sweep that first stretch
+    // from the shoulder along this dart's own direction (fan darts each have
+    // their own), so a monster within the arm's swing (they stop right next to
+    // the player) is hit instead of being skipped over.
     const s = this.shoulder;
-    const d: Dart = { x, y, px: s.x, py: s.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, owner, angle, dropped: 0 };
-    const hit = findHit(this.monsters, d);
-    if (hit) this.hitMonster(hit, d);
-    else this.darts.push({ ...d, px: x, py: y });
+    const reach = Math.hypot(x - s.x, y - s.y);
+    const ex = s.x + Math.cos(angle) * reach;
+    const ey = s.y + Math.sin(angle) * reach;
+    const hit = findHit(this.monsters, { px: s.x, py: s.y, x: ex, y: ey });
+    if (!hit) {
+      this.darts.push(d);
+      return;
+    }
+    // spark where the dart meets the monster, not out at the hand
+    const len2 = reach * reach || 1;
+    const t = Math.min(1, Math.max(0, ((hit.x - s.x) * (ex - s.x) + (hit.y - s.y) * (ey - s.y)) / len2));
+    this.hitMonster(hit, { ...d, x: s.x + (ex - s.x) * t, y: s.y + (ey - s.y) * t });
   }
 
   // ---------------------------------------------------------------- simulation
@@ -413,6 +432,11 @@ export class Game {
     const dt = Math.min(0.05, this.lastFrame ? (now - this.lastFrame) / 1000 : 0);
     this.lastFrame = now;
     if (!this.paused) this.update(dt);
+    // a Space charge doesn't carry over a pause or the end of a game
+    if (this.paused || !this.active) {
+      this.keys.cancel();
+      this.queuedThrow = null;
+    }
     render(this);
     this.events.onFrame(this);
   };
@@ -420,6 +444,7 @@ export class Game {
   update(dt: number) {
     this.time += dt;
     this.throwCd -= dt;
+    if (this.queuedThrow && this.throwCd <= 0) this.onThrow(this.queuedThrow);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2);
     this.shake = Math.max(0, this.shake - dt * 30);
     this.invuln = Math.max(0, this.invuln - dt);
