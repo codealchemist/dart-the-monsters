@@ -1,9 +1,9 @@
 /**
  * Dart coins and the shop's permanent upgrades, kept on this device.
  *
- * Coins are earned by clearing waves (the wave's points × its number) and spent in the
- * shop on tiers of five upgrades. `playerStats` turns the wave-8 enhancement
- * and the bought tiers into the numbers the game uses. Every tunable value
+ * Coins are earned by clearing waves (see REWARD) and spent in the shop on
+ * tiers of five upgrades: the only way abilities get stronger. `playerStats`
+ * turns the bought tiers into the numbers the game uses. Every tunable value
  * lives here.
  */
 import { ABILITIES } from './constants.ts';
@@ -26,21 +26,26 @@ export interface UpgradeDef {
 }
 
 /**
- * Price of each tier, the same for every upgrade. A good run earns about 25k
- * coins by clearing wave 7, 39k by wave 8 and 127k by wave 11 (one wave less
- * earns about 15k, 25k and 89k), so in one run tier 1 needs you past wave 7,
- * tier 2 to reach wave 9 and tier 3 to reach wave 12.
+ * Price of each tier, the same for every upgrade but exploding darts. One good
+ * game (every monster killed) has earned about 27K by clearing wave 10, 44K by
+ * wave 12 and 91K by wave 20, so it affords tier 1 after 10 waves, tier 2 after
+ * 12 and tier 3 after 20.
  */
 export const TIER_PRICES = [24_000, 38_400, 90_000] as const;
 
 /**
- * Exploding darts are the strongest upgrade, so they cost three times as much:
- * 72,000 / 115,200 / 270,000, reached in one good run at waves 11, 12 and 15.
+ * Exploding darts are the strongest upgrade, so they cost 3.75 times as much:
+ * 90,000 / 144,000 / 337,500. One good game affords tier 1 once it clears
+ * wave 20; the higher tiers take savings from several days.
  */
-export const EXPLODE_PRICES = TIER_PRICES.map((p) => p * 3);
+export const EXPLODE_PRICES = TIER_PRICES.map((p) => Math.round(p * 3.75));
 
-/** Regen and fan size grow by this much per tier. */
+/** Life regen: the heal recharges this much faster per tier. */
 export const PER_TIER = 0.1;
+/** Darts in the multi-dart fan by Bigger fan tier: 5 without it, then 10, 15 and 20. */
+export const FAN_SIZES = [5, 10, 15, 20] as const;
+/** Without Bigger fan, multi-dart becomes available when a game reaches this wave. */
+export const MULTI_WAVE = 7;
 const pct = (f: number) => `${Math.round(f * 100)}%`;
 
 const ICONS = {
@@ -50,8 +55,6 @@ const ICONS = {
   slow: 'M6 3h12M6 21h12M7 3c0 6 10 5 10 9s-10 3-10 9M17 3c0 6-10 5-10 9s10 3 10 9',
   explode: 'M12 2l1.8 5.6L19 5l-2.6 5.2L22 12l-5.6 1.8L19 19l-5.2-2.6L12 22l-1.8-5.6L5 19l2.6-5.2L2 12l5.6-1.8L5 5l5.2 2.6z',
 } as const;
-/** the wave-8 enhancement's badge icon */
-const STAR = 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z';
 
 /** Slow time: lasts this long, recharges in this long once used. */
 export const SLOW = { duration: 5, chargeTime: 30, factors: [0.25, 0.5, 0.75] } as const;
@@ -81,8 +84,8 @@ export const UPGRADES: readonly UpgradeDef[] = [
     color: '#fbbf24',
     icon: ICONS.multi,
     prices: TIER_PRICES,
-    describe: (t) => `+${pct(t * PER_TIER)} darts in the multi-dart fan`,
-    badge: (_t, s) => `×${s.multi.count}`,
+    describe: (t) => `The multi-dart fan throws ${FAN_SIZES[t]} darts${t === 1 ? ', from wave 1' : ''}`,
+    badge: (_t, s) => `×${s.multi?.count}`,
   },
   {
     id: 'pierce',
@@ -154,12 +157,10 @@ export function formatCoins(n: number): string {
   return `${n < 0 ? '-' : ''}${formatNumber(short)}${unit}`;
 }
 
-/** The wave-8 enhancement: heal restores more, the fan has 50% more darts, both recharge 10% faster. */
-export const ENHANCED = { healAmount: 60, multiCountFactor: 1.5, rechargeSpeed: 1.1 } as const;
-
 export interface PlayerStats {
   heal: { chargeTime: number; amount: number };
-  multi: { chargeTime: number; count: number; spread: number };
+  /** null until bought (Bigger fan) or the game reaches MULTI_WAVE */
+  multi: { chargeTime: number; count: number; spread: number } | null;
   /** null until bought */
   slow: { chargeTime: number; duration: number; factor: number } | null;
   /** extra monsters a dart flies through after a kill */
@@ -167,21 +168,23 @@ export interface PlayerStats {
   explode: { kill: number; damage: number } | null;
 }
 
-export function playerStats(enhanced: boolean, tiers: Tiers = NO_TIERS): PlayerStats {
-  const recharge = enhanced ? ENHANCED.rechargeSpeed : 1;
-  const baseCount = enhanced ? Math.ceil(ABILITIES.multi.count * ENHANCED.multiCountFactor) : ABILITIES.multi.count;
-  const count = Math.round(baseCount * (1 + PER_TIER * tiers.multi));
+/** The numbers the game uses for these tiers, at this wave of a game. */
+export function playerStats(tiers: Tiers = NO_TIERS, wave = 1): PlayerStats {
+  const count = FAN_SIZES[tiers.multi];
   return {
     heal: {
-      amount: enhanced ? ENHANCED.healAmount : ABILITIES.heal.amount,
-      chargeTime: ABILITIES.heal.chargeTime / (recharge * (1 + PER_TIER * tiers.regen)),
+      amount: ABILITIES.heal.amount,
+      chargeTime: ABILITIES.heal.chargeTime / (1 + PER_TIER * tiers.regen),
     },
-    multi: {
-      count,
-      chargeTime: ABILITIES.multi.chargeTime / recharge,
-      // a few degrees wider as the fan grows, so darts don't bunch up
-      spread: Math.min(1.35, ABILITIES.multi.spread * (1 + 0.025 * (count - ABILITIES.multi.count))),
-    },
+    multi:
+      tiers.multi || wave >= MULTI_WAVE
+        ? {
+            count,
+            chargeTime: ABILITIES.multi.chargeTime,
+            // a few degrees wider as the fan grows, so darts don't bunch up
+            spread: Math.min(1.35, ABILITIES.multi.spread * (1 + 0.025 * (count - FAN_SIZES[0]))),
+          }
+        : null,
     slow: tiers.slow ? { chargeTime: SLOW.chargeTime, duration: SLOW.duration, factor: SLOW.factors[tiers.slow - 1] } : null,
     pierce: tiers.pierce,
     explode: tiers.explode ? EXPLODE[tiers.explode - 1] : null,
@@ -246,9 +249,8 @@ export interface Badge {
   label: string;
 }
 
-/** What's active this game, for the HUD: the wave-8 enhancement and every bought upgrade. */
-export function activeBadges(enhanced: boolean, tiers: Tiers): Badge[] {
-  const stats = playerStats(enhanced, tiers);
-  const owned = UPGRADES.filter((u) => tiers[u.id] > 0).map((u) => ({ icon: u.icon, color: u.color, label: u.badge(tiers[u.id], stats) }));
-  return enhanced ? [{ icon: STAR, color: '#fde68a', label: 'Enhanced' }, ...owned] : owned;
+/** What's active this game, for the HUD: every bought upgrade. */
+export function activeBadges(tiers: Tiers): Badge[] {
+  const stats = playerStats(tiers);
+  return UPGRADES.filter((u) => tiers[u.id] > 0).map((u) => ({ icon: u.icon, color: u.color, label: u.badge(tiers[u.id], stats) }));
 }

@@ -17,8 +17,8 @@ import { MouseKeyInput, SwipeInput, type Throw } from './input.ts';
 import { ARM, armExtend, armTarget, skinHand, skinShoulder, stepArm } from './skins/draw.ts';
 import { getSkinId, LoadedSkin, skinById } from './skins/index.ts';
 import { bodyY, findHit, persp } from './hit.ts';
-import { abilitiesUpgraded, recordWaveCleared } from './progress.ts';
-import { activeBadges, addCoins, coinsForWave, ENHANCED, getTiers, playerStats, type Badge, type Tiers } from './upgrades.ts';
+import { recordWaveCleared } from './progress.ts';
+import { activeBadges, addCoins, coinsForWave, getTiers, playerStats, type Badge, type Tiers } from './upgrades.ts';
 import { render } from './render.ts';
 import { claimPaidGame, paidGamesLeft } from './daily.ts';
 import { addGame, NO_TALLY, type GameTally } from './stats.ts';
@@ -90,15 +90,12 @@ export class Game {
   slowCharge = 0;
   /** seconds of slow time left; monsters move at (1 - factor) speed meanwhile */
   slowLeft = 0;
-  /** shop tiers and the wave-8 enhancement, read when a game starts */
+  /** shop tiers, read when a game starts */
   tiers: Tiers = getTiers();
-  enhanced = abilitiesUpgraded();
   /** ability values and dart powers that follow from them */
-  abilities = playerStats(this.enhanced, this.tiers);
+  abilities = playerStats(this.tiers);
   /** what's active, for the HUD */
-  badges: Badge[] = activeBadges(this.enhanced, this.tiers);
-  /** game time the abilities were enhanced (wave 8), for the 2s glow */
-  enhancedAt = -Infinity;
+  badges: Badge[] = activeBadges(this.tiers);
   /** dart coins earned this game */
   coinsEarned = 0;
   /** this game's numbers for the player stats, and the part already saved */
@@ -270,9 +267,7 @@ export class Game {
     this.paid = null;
     this.coinsEarned = 0;
     this.blasts = [];
-    this.enhancedAt = -Infinity;
     this.tiers = getTiers();
-    this.enhanced = abilitiesUpgraded();
     this.refreshStats();
     this.multiArmed = false;
     this.paused = false;
@@ -306,8 +301,18 @@ export class Game {
     this.pendingWave = n;
     this.intermissionLeft = INTERMISSION;
     this.state = 'intermission';
-    const intro = n === JUMPER_WAVE ? 'Watch out: jumping monsters!' : `${this.waveCfg.count} monsters incoming`;
-    this.showBanner(`Wave ${n}`, sub ?? intro, INTERMISSION + 0.8);
+    const hadMulti = !!this.abilities.multi;
+    this.refreshStats();
+    const multiUnlocked = !hadMulti && !!this.abilities.multi;
+    if (multiUnlocked) this.multiCharge = 1; // ready to try right away
+    this.showBanner(`Wave ${n}`, sub ?? this.waveIntro(n, multiUnlocked), INTERMISSION + 0.8);
+  }
+
+  /** The banner line under "Wave n". */
+  private waveIntro(n: number, multiUnlocked: boolean): string {
+    if (n === JUMPER_WAVE) return 'Watch out: jumping monsters!';
+    if (multiUnlocked) return 'New: multi-dart! Arm it, then throw';
+    return `${this.waveCfg.count} monsters incoming`;
   }
 
   private startWave() {
@@ -380,21 +385,12 @@ export class Game {
     for (const e of stepReport(this.report, this.time)) {
       if (e.type === 'line') {
         const l = e.line;
-        if (l.kind === 'unlock') {
-          sfx.multi();
-          if (l.enhancement) this.applyEnhancement();
-        } else if (l.kind === 'stat' || !l.coins) sfx.tick(); // a counting coin line has its own sound
+        if (l.kind === 'unlock') sfx.multi();
+        else if (l.kind === 'stat' || !l.coins) sfx.tick(); // a counting coin line has its own sound
       } else if (e.type === 'coin') sfx.coin(e.p);
       else if (e.type === 'coinsDone') sfx.coinsDone();
       else this.finishReport();
     }
-  }
-
-  /** The wave-8 enhancement takes effect as its results line shows: stronger abilities, badge, 2s glow. */
-  private applyEnhancement() {
-    this.enhanced = true;
-    this.enhancedAt = this.time;
-    this.refreshStats();
   }
 
   private finishReport() {
@@ -410,27 +406,14 @@ export class Game {
     else this.hostCheckAdvance();
   }
 
-  /**
-   * Saves the cleared wave and applies what it unlocks right away (an ability
-   * upgrade counts for the rest of this game too). Returns a results line for
-   * each unlock.
-   */
+  /** Saves the cleared wave; returns a results line for each skin it unlocks. */
   private recordProgress(): News[] {
-    const { skins, upgraded } = recordWaveCleared(this.wave);
-    const news: News[] = [];
-    if (upgraded) {
-      // takes effect when its results line shows (applyEnhancement); describe it now
-      const { heal, multi } = playerStats(true, this.tiers);
-      const faster = Math.round((ENHANCED.rechargeSpeed - 1) * 100);
-      news.push({ title: 'Abilities upgraded!', detail: `Heal ${heal.amount}% · ${multi.count} darts · ${faster}% faster`, enhancement: true });
-    }
-    for (const id of skins) news.push({ title: `${skinById(id).name} unlocked!`, detail: 'Pick it on the menu' });
-    return news;
+    return recordWaveCleared(this.wave).skins.map((id) => ({ title: `${skinById(id).name} unlocked!`, detail: 'Pick it on the menu' }));
   }
 
   private refreshStats() {
-    this.abilities = playerStats(this.enhanced, this.tiers);
-    this.badges = activeBadges(this.enhanced, this.tiers);
+    this.abilities = playerStats(this.tiers, this.wave);
+    this.badges = activeBadges(this.tiers);
   }
 
   /** Host decides when the next wave starts: once both players cleared (or are out). */
@@ -556,7 +539,7 @@ export class Game {
   }
 
   toggleMulti() {
-    if (!this.active || this.multiCharge < 1 || this.paused) return;
+    if (!this.active || !this.abilities.multi || this.multiCharge < 1 || this.paused) return;
     this.multiArmed = !this.multiArmed;
     if (this.multiArmed) sfx.multi();
   }
@@ -584,7 +567,7 @@ export class Game {
     if (this.multiArmed) {
       this.multiArmed = false;
       this.multiCharge = 0;
-      const { count, spread } = this.abilities.multi;
+      const { count, spread } = this.abilities.multi!; // only armed while it exists
       for (let i = 0; i < count; i++) this.spawnDart(angle - spread / 2 + (spread * i) / (count - 1), speed, 'me');
       sfx.multi();
     } else {
@@ -695,7 +678,8 @@ export class Game {
 
     if (this.active) {
       this.healCharge = Math.min(1, this.healCharge + dt / this.abilities.heal.chargeTime);
-      this.multiCharge = Math.min(1, this.multiCharge + dt / this.abilities.multi.chargeTime);
+      const multi = this.abilities.multi;
+      if (multi) this.multiCharge = Math.min(1, this.multiCharge + dt / multi.chargeTime);
       const slow = this.abilities.slow;
       if (slow && this.slowLeft <= 0) this.slowCharge = Math.min(1, this.slowCharge + dt / slow.chargeTime);
     }

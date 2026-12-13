@@ -31,8 +31,6 @@ const btnMulti = $('btn-multi');
 const btnSlow = $('btn-slow');
 const btnPause = $('btn-pause');
 const btnContinue = $('btn-continue');
-/** the buttons the wave-8 enhancement improves */
-const enhanceable = [btnHeal, btnMulti];
 const slowDef = upgradeById('slow');
 btnSlow.style.setProperty('--c', slowDef.color);
 btnSlow.querySelector('.ring')!.after(svgIcon(slowDef.icon, 'icon'));
@@ -65,12 +63,7 @@ const game = new Game($<HTMLCanvasElement>('game'), {
     btnHeal.classList.toggle('ready', g.healCharge >= 1);
     btnMulti.classList.toggle('ready', g.multiCharge >= 1);
     btnMulti.classList.toggle('armed', g.multiArmed);
-    // enhanced (wave 8): thicker rings for good, and a 2s glow when it happens
-    const glow = g.time - g.enhancedAt < 2;
-    for (const b of enhanceable) {
-      b.classList.toggle('enhanced', g.enhanced);
-      b.classList.toggle('glow', glow);
-    }
+    btnMulti.classList.toggle('hidden', !g.abilities.multi); // shows up at wave 7 unless Bigger fan is bought
     // slow time: shows the charge, then the time left while it runs
     const slow = g.abilities.slow;
     btnSlow.classList.toggle('hidden', !slow);

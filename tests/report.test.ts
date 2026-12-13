@@ -62,12 +62,6 @@ describe('wave results', () => {
     const events = play(buildReport(results({ points: 0, bonus: 150, coins: 0 })), 12);
     expect(events.some((x) => x.e.type === 'coin' || x.e.type === 'coinsDone')).toBe(false);
   });
-
-  it('marks the enhancement line, so it takes effect when it shows', () => {
-    const r = buildReport(results({ wave: 8, news: [{ title: 'Abilities upgraded!', detail: '…', enhancement: true }] }));
-    const at = play(r, 20).find((x) => x.e.type === 'line' && x.e.line.kind === 'unlock' && x.e.line.enhancement);
-    expect(at?.t).toBeCloseTo(RESULT_FIRST + RESULT_GAP * 4, 1);
-  });
 });
 
 describe('the coins line', () => {

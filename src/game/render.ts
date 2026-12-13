@@ -501,7 +501,7 @@ function drawIcon(ctx: Ctx, d: string, x: number, y: number, size: number, color
   ctx.restore();
 }
 
-/** What's active this game: the wave-8 enhancement and every shop upgrade, one pill each. Returns the bottom edge. */
+/** What's active this game: every shop upgrade, one pill each. Returns the bottom edge. */
 function drawBadges(ctx: Ctx, g: Game, badges: Badge[], x0: number, y: number): number {
   if (!badges.length) return y;
   const h = 24;

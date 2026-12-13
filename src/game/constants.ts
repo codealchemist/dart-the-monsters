@@ -34,7 +34,8 @@ export const chargedSpeed = (charge: number) => {
 
 export const ABILITIES = {
   heal: { chargeTime: 25, amount: 40 },
-  multi: { chargeTime: 18, count: 9, spread: 1.0 /* radians across the fan */ },
+  /** fan size and when it's available: FAN_SIZES and MULTI_WAVE in upgrades.ts */
+  multi: { chargeTime: 18, spread: 1.0 /* radians across the fan */ },
 };
 
 export const LIVES = 3;

@@ -11,8 +11,6 @@ import { formatNumber } from './upgrades.ts';
 export interface News {
   title: string;
   detail: string;
-  /** the wave-8 enhancement: it takes effect when its line shows */
-  enhancement?: boolean;
 }
 
 /** One line of the wave results, shown `at` seconds after the clear. */
@@ -27,7 +25,7 @@ export type ReportLine = {
   /** the value counts up to `coins` */
   | { kind: 'coins'; coins: number }
   /** green, with a fanfare */
-  | { kind: 'unlock'; enhancement?: boolean }
+  | { kind: 'unlock' }
 );
 
 /** Omit that keeps a union's variants apart. */
@@ -80,7 +78,7 @@ export function buildReport(r: WaveResults): WaveReport {
     { kind: 'stat', label: 'Points', value: formatNumber(r.points), color: '#fff' },
     { kind: 'stat', label: 'Clear bonus', value: `+${formatNumber(r.bonus)}`, color: '#fde68a' },
     { kind: 'coins', label: 'Dart coins', detail: coinDetail(r.points + r.bonus, r.coins, r.paid), coins: r.coins, color: '#facc15' },
-    ...r.news.map((x): Line => ({ kind: 'unlock', label: x.title, detail: x.detail, color: '#86efac', enhancement: x.enhancement })),
+    ...r.news.map((x): Line => ({ kind: 'unlock', label: x.title, detail: x.detail, color: '#86efac' })),
   ];
   const timed = lines.map((l, i) => ({ ...l, at: RESULT_FIRST + RESULT_GAP * i }) as ReportLine);
   return {

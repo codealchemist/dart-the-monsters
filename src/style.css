@@ -247,20 +247,6 @@ svg.icon.filled { fill: var(--c); stroke: none; }
 .ability-stack { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 #btn-slow { width: 58px; height: 58px; }
 
-/* enhanced abilities (wave 8): a thicker ring for good... */
-.ability.enhanced .ring {
-  -webkit-mask: radial-gradient(circle, transparent 52%, #000 54%);
-  mask: radial-gradient(circle, transparent 52%, #000 54%);
-}
-/* ...and a 2s glow the moment it happens */
-.ability.glow { animation: enhance-glow 2s ease-out; }
-@keyframes enhance-glow {
-  0% { box-shadow: 0 0 0 0 var(--c); transform: scale(1); }
-  15% { box-shadow: 0 0 34px 12px var(--c); transform: scale(1.18); }
-  50% { box-shadow: 0 0 26px 8px var(--c); transform: scale(1.06); }
-  100% { box-shadow: 0 0 0 0 transparent; transform: scale(1); }
-}
-
 /* dart coin: a gold coin with a dart on it */
 .coin {
   display: inline-block;

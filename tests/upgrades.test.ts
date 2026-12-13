@@ -6,11 +6,11 @@ import {
   addCoins,
   buy,
   coinsForWave,
+  MULTI_WAVE,
   REWARD,
   UPGRADES,
   formatCoins,
   EXPLODE_PRICES,
-  TIER_PRICES,
   getCoins,
   getTiers,
   nextPrice,
@@ -95,9 +95,10 @@ describe('dart coins and the shop', () => {
       expect(day(10, 32)).toBe(day(3, 32));
     });
 
-    it('exploding darts cost three times as much', () => {
-      expect(upgradeById('explode').prices).toEqual(EXPLODE_PRICES);
-      expect(EXPLODE_PRICES).toEqual(TIER_PRICES.map((p) => p * 3));
+    it('exploding darts: tier 1 takes a game through wave 20', () => {
+      expect(upgradeById('explode').prices).toEqual([90_000, 144_000, 337_500]);
+      expect(run(20)).toBeGreaterThanOrEqual(EXPLODE_PRICES[0]);
+      expect(run(19)).toBeLessThan(EXPLODE_PRICES[0]);
     });
   });
 
@@ -118,9 +119,9 @@ describe('dart coins and the shop', () => {
   });
 
   it("refuses a purchase the player can't afford, and charges nothing", () => {
-    addCoins(70_500);
+    addCoins(88_500);
     expect(buy('explode')).toEqual({ ok: false, error: 'Needs 1,500 more dart coins.' });
-    expect(getCoins()).toBe(70_500);
+    expect(getCoins()).toBe(88_500);
     expect(getTiers().explode).toBe(0);
   });
 
@@ -134,33 +135,35 @@ describe('dart coins and the shop', () => {
 
 describe('playerStats', () => {
   it('starts from the base abilities with no upgrades', () => {
-    const s = playerStats(false);
+    const s = playerStats();
     expect(s.heal).toEqual(ABILITIES.heal);
-    expect(s.multi.count).toBe(ABILITIES.multi.count);
-    expect(s).toMatchObject({ slow: null, pierce: 0, explode: null });
+    expect(s).toMatchObject({ multi: null, slow: null, pierce: 0, explode: null });
   });
 
   it('life regen: each tier recharges heal 10% faster', () => {
-    expect(playerStats(false, tiers({ regen: 1 })).heal.chargeTime).toBeCloseTo(ABILITIES.heal.chargeTime / 1.1);
-    expect(playerStats(false, tiers({ regen: 3 })).heal.chargeTime).toBeCloseTo(ABILITIES.heal.chargeTime / 1.3);
-    // stacks with the wave-8 enhancement
-    expect(playerStats(true, tiers({ regen: 2 })).heal.chargeTime).toBeCloseTo(ABILITIES.heal.chargeTime / (1.1 * 1.2));
+    expect(playerStats(tiers({ regen: 1 })).heal.chargeTime).toBeCloseTo(ABILITIES.heal.chargeTime / 1.1);
+    expect(playerStats(tiers({ regen: 3 })).heal.chargeTime).toBeCloseTo(ABILITIES.heal.chargeTime / 1.3);
   });
 
-  it('bigger fan: +10% darts per tier, on top of the enhancement', () => {
-    expect([0, 1, 2, 3].map((t) => playerStats(false, tiers({ multi: t })).multi.count)).toEqual([9, 10, 11, 12]);
-    expect([0, 1, 2, 3].map((t) => playerStats(true, tiers({ multi: t })).multi.count)).toEqual([14, 15, 17, 18]);
-    expect(playerStats(true, tiers({ multi: 3 })).multi.spread).toBeGreaterThan(ABILITIES.multi.spread);
+  it('bigger fan: 5 darts without it, 10, 15 and 20 by tier', () => {
+    expect([0, 1, 2, 3].map((t) => playerStats(tiers({ multi: t }), MULTI_WAVE).multi?.count)).toEqual([5, 10, 15, 20]);
+    expect(playerStats(tiers({ multi: 3 })).multi!.spread).toBeGreaterThan(ABILITIES.multi.spread);
+  });
+
+  it('multi-dart shows up at wave 7, or from the start once Bigger fan is bought', () => {
+    expect(MULTI_WAVE).toBe(7);
+    expect([1, 6, 7, 20].map((w) => playerStats(NO_TIERS, w).multi !== null)).toEqual([false, false, true, true]);
+    expect(playerStats(tiers({ multi: 1 }), 1).multi).not.toBeNull();
   });
 
   it('slow time: 25/50/75% for 5 seconds', () => {
-    expect([1, 2, 3].map((t) => playerStats(false, tiers({ slow: t })).slow?.factor)).toEqual([0.25, 0.5, 0.75]);
-    expect(playerStats(false, tiers({ slow: 1 })).slow?.duration).toBe(5);
+    expect([1, 2, 3].map((t) => playerStats(tiers({ slow: t })).slow?.factor)).toEqual([0.25, 0.5, 0.75]);
+    expect(playerStats(tiers({ slow: 1 })).slow?.duration).toBe(5);
   });
 
   it('piercing and exploding darts grow with their tier', () => {
-    expect(playerStats(false, tiers({ pierce: 2 })).pierce).toBe(2);
-    const e = [1, 2, 3].map((t) => playerStats(false, tiers({ explode: t })).explode!);
+    expect(playerStats(tiers({ pierce: 2 })).pierce).toBe(2);
+    const e = [1, 2, 3].map((t) => playerStats(tiers({ explode: t })).explode!);
     for (const x of e) expect(x.damage).toBeGreaterThan(x.kill);
     expect(e[1].kill).toBeGreaterThan(e[0].kill);
     expect(e[2].kill).toBeGreaterThan(e[1].kill);
@@ -169,10 +172,9 @@ describe('playerStats', () => {
     expect(e[0]).toEqual({ kill: 25, damage: 60 });
   });
 
-  it('shows a badge for the enhancement and each owned upgrade', () => {
-    const t = tiers({ regen: 1, pierce: 2, slow: 2 });
-    const labels = activeBadges(true, t).map((b) => b.label);
-    expect(labels).toEqual(['Enhanced', '+10%', '+2', '50%']);
-    expect(activeBadges(false, NO_TIERS)).toEqual([]);
+  it('shows a badge for each owned upgrade', () => {
+    const t = tiers({ regen: 1, multi: 3, pierce: 2, slow: 2 });
+    expect(activeBadges(t).map((b) => b.label)).toEqual(['+10%', '×20', '+2', '50%']);
+    expect(activeBadges(NO_TIERS)).toEqual([]);
   });
 });

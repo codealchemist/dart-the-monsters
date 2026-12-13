@@ -17,17 +17,17 @@ misty top of the screen toward you; swipe to throw darts at them.
   last one turns the field red with "The monsters killed you!" for 3 seconds
   (`DEATH_DELAY`) before the game-over menu slides in.
 - **Heal** (left button / `H`) charges over 25s and restores 40%.
-- **Multi-dart** (right button / `M`) charges over 18s; arm it, and your next throw
-  is a fan of 9 darts.
+- **Multi-dart** (right button / `M`) shows up when a game reaches **wave 7**
+  (from the start once you own Bigger fan). It charges over 18s; arm it, and
+  your next throw is a fan of 5 darts (10 / 15 / 20 with Bigger fan).
 - Waves grow in size and speed. Each monster's speed is random between a min and max
   that rise with the wave number. From wave 2 there are fast monsters; from wave 4,
   armored tanks with 3 HP; from wave 10, **jumping monsters** that hop forward and
   to the side: in the air a dart has to hit the monster itself, not its shadow.
 - **Unlocks** are saved on the device (the highest wave you've cleared, in
-  `localStorage`): the **Ranger** skin is locked until you clear wave 5, and
-  clearing wave 8 enhances your abilities for good: heal restores 60% instead of
-  40%, multi-dart fires 14 darts instead of 9, and both recharge 10% faster. The
-  ability buttons glow for 2 seconds when it happens and keep a thicker ring.
+  `localStorage`): the **Ranger** skin is locked until you clear wave 5.
+  Abilities never get stronger by themselves: you choose what to improve in the
+  shop, with dart coins.
 - **Between waves** the results come up one line at a time, 2 seconds apart:
   monsters defeated, points, clear bonus, the dart coins (counting up with a coin
   sound) and anything unlocked. Tap (or press Enter) to bring the next line up
@@ -58,13 +58,13 @@ misty top of the screen toward you; swipe to throw darts at them.
   - Spend them in the **Shop** (menu, or straight from the game-over screen) on
     permanent upgrades, three tiers each. Tiers cost **24,000 / 38,400 /
     90,000**: one good run affords tier 1 after 10 waves, tier 2 after 12 and
-    tier 3 after 20. Exploding darts cost three times as much
-    (**72,000 / 115,200 / 270,000**).
+    tier 3 after 20. Exploding darts cost 3.75 times as much
+    (**90,000 / 144,000 / 337,500**): tier 1 takes a game through wave 20.
 
   | Upgrade | Per tier |
   |---|---|
   | Life regen | heal recharges 10% faster |
-  | Bigger fan | +10% multi-dart darts |
+  | Bigger fan | the multi-dart fan throws 10 / 15 / 20 darts (instead of 5), and multi-dart is available from wave 1 |
   | Piercing darts | after a kill, fly on through 1 / 2 / 3 more monsters |
   | Slow time | new ability (`T`, recharges in 30s): monsters move 25 / 50 / 75% slower for 5s |
   | Exploding darts | hits kill everything close by and deal 1 damage in a wider ring; the blast grows with each tier (tier 1 is small, tier 3 the largest) |

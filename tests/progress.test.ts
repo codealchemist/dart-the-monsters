@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ABILITIES } from '../src/game/constants.ts';
-import { playerStats } from '../src/game/upgrades.ts';
-import { abilitiesUpgraded, bestWaveCleared, isSkinUnlocked, recordWaveCleared, UPGRADE_WAVE } from '../src/game/progress.ts';
+import { FAN_SIZES, playerStats } from '../src/game/upgrades.ts';
+import { bestWaveCleared, isSkinUnlocked, recordWaveCleared } from '../src/game/progress.ts';
 import { memoryStorage } from './memory-storage.ts';
 
 describe('progress', () => {
@@ -12,7 +12,6 @@ describe('progress', () => {
     expect(bestWaveCleared()).toBe(0);
     expect(isSkinUnlocked('ranger')).toBe(false);
     expect(isSkinUnlocked('classic')).toBe(true);
-    expect(abilitiesUpgraded()).toBe(false);
   });
 
   it('unlocks the Ranger after clearing wave 5, once', () => {
@@ -23,24 +22,16 @@ describe('progress', () => {
     expect(recordWaveCleared(6).skins).toEqual([]); // already unlocked: no second announcement
   });
 
-  it('upgrades the abilities for good after clearing wave 8', () => {
-    for (let w = 1; w < UPGRADE_WAVE; w++) expect(recordWaveCleared(w).upgraded).toBe(false);
-    expect(recordWaveCleared(UPGRADE_WAVE).upgraded).toBe(true);
-    expect(abilitiesUpgraded()).toBe(true);
-    // a later, shorter game doesn't take it back
-    expect(recordWaveCleared(2)).toEqual({ skins: [], upgraded: false });
-    expect(bestWaveCleared()).toBe(UPGRADE_WAVE);
-    expect(abilitiesUpgraded()).toBe(true);
+  it('keeps the best wave: a later, shorter game does not lower it', () => {
+    recordWaveCleared(12);
+    expect(recordWaveCleared(2)).toEqual({ skins: [] });
+    expect(bestWaveCleared()).toBe(12);
   });
 
-  it('enhanced abilities heal more, fire 50% more darts and recharge 10% faster', () => {
-    const base = playerStats(false);
-    const up = playerStats(true);
-    expect(base.heal.amount).toBe(ABILITIES.heal.amount);
-    expect(base.multi.count).toBe(ABILITIES.multi.count);
-    expect(up.heal.amount).toBe(60);
-    expect(up.multi.count).toBe(14);
-    expect(up.heal.chargeTime).toBeCloseTo(ABILITIES.heal.chargeTime / 1.1);
-    expect(up.multi.chargeTime).toBeCloseTo(ABILITIES.multi.chargeTime / 1.1);
+  it('never makes abilities stronger by itself: only the shop does', () => {
+    for (let w = 1; w <= 30; w++) recordWaveCleared(w);
+    const s = playerStats(undefined, 30);
+    expect(s.heal).toEqual({ amount: ABILITIES.heal.amount, chargeTime: ABILITIES.heal.chargeTime });
+    expect(s.multi).toMatchObject({ count: FAN_SIZES[0], chargeTime: ABILITIES.multi.chargeTime });
   });
 });
