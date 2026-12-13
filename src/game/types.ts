@@ -52,4 +52,6 @@ export interface FloatText {
   text: string;
   life: number;
   color: string;
+  /** units/s it floats up; default 50 */
+  rise?: number;
 }

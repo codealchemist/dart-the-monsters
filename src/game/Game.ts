@@ -2,7 +2,7 @@ import { sfx } from './audio.ts';
 import { getBest, submitScore } from '../storage.ts';
 import { exitedEdge, fromWire, toWire, type Edge, type LinkConfig, type NetMsg, type Role } from '../net/link.ts';
 import {
-  ABILITIES,
+  abilitiesFor,
   ATTACK_Y,
   chargedSpeed,
   DART,
@@ -18,6 +18,7 @@ import { MouseKeyInput, SwipeInput, type Throw } from './input.ts';
 import { ARM, armExtend, armTarget, skinHand, skinShoulder, stepArm } from './skins/draw.ts';
 import { getSkinId, LoadedSkin, skinById } from './skins/index.ts';
 import { findHit } from './hit.ts';
+import { abilitiesUpgraded, recordWaveCleared } from './progress.ts';
 import { render } from './render.ts';
 import type { Dart, DartOwner, FloatText, Monster, Particle } from './types.ts';
 import { KIND_STATS, pickKind, spawnTimes, waveConfig, type WaveConfig } from './waves.ts';
@@ -81,6 +82,8 @@ export class Game {
   invuln = 0;
   healCharge = 0;
   multiCharge = 0;
+  /** heal and multi-dart values: upgraded for good once UPGRADE_WAVE was cleared */
+  abilities = abilitiesFor(abilitiesUpgraded());
   multiArmed = false;
   hurtFlash = 0;
   shake = 0;
@@ -217,6 +220,7 @@ export class Game {
     this.invuln = 0;
     this.healCharge = 0;
     this.multiCharge = 0;
+    this.abilities = abilitiesFor(abilitiesUpgraded());
     this.multiArmed = false;
     this.paused = false;
     this.wave = 0;
@@ -257,15 +261,37 @@ export class Game {
     this.localCleared = this.wave;
     const bonus = 50 * this.wave;
     this.addScore(bonus);
-    this.texts.push({ x: this.W / 2, y: this.H * 0.45, text: `Wave clear +${bonus}`, life: 1.6, color: '#fde68a' });
+    // below the wave banner (title, details, countdown end around 0.51)
+    this.texts.push({ x: this.W / 2, y: this.H * 0.58, text: `Wave clear +${bonus}`, life: 1.6, color: '#fde68a' });
+    const news = this.recordProgress();
     if (!this.partner) {
-      this.queueWave(this.wave + 1);
+      this.queueWave(this.wave + 1, news ?? undefined);
       return;
     }
     this.state = 'waiting';
-    this.showBanner('Wave cleared!', 'Waiting for your partner…', 999);
+    this.showBanner('Wave cleared!', news ?? 'Waiting for your partner…', 999);
     if (this.partner.role === 'guest') this.partner.send({ t: 'cleared', n: this.wave });
     else this.hostCheckAdvance();
+  }
+
+  /**
+   * Saves the cleared wave and applies what it unlocks right away (an ability
+   * upgrade counts for the rest of this game too). Shows a short title for each
+   * unlock and returns the details for the wave banner, or null if nothing new.
+   */
+  private recordProgress(): string | null {
+    const { skins, upgraded } = recordWaveCleared(this.wave);
+    const news: { title: string; detail: string }[] = [];
+    if (upgraded) {
+      this.abilities = abilitiesFor(true);
+      const { heal, multi } = this.abilities;
+      news.push({ title: 'Abilities upgraded!', detail: `Heal +${heal.amount}% · ${multi.count}-dart fan` });
+    }
+    for (const id of skins) news.push({ title: `${skinById(id).name} unlocked!`, detail: 'Pick it on the menu' });
+    if (!news.length) return null;
+    sfx.multi();
+    news.forEach((n, i) => this.texts.push({ x: this.W / 2, y: this.H * (0.61 + 0.05 * i), text: n.title, life: 3.5, color: '#86efac', rise: 8 }));
+    return news.map((n) => n.detail).join(' · ');
   }
 
   /** Host decides when the next wave starts: once both players cleared (or are out). */
@@ -356,9 +382,10 @@ export class Game {
   useHeal() {
     if (!this.active || this.healCharge < 1 || this.paused) return;
     this.healCharge = 0;
-    this.health = Math.min(100, this.health + ABILITIES.heal.amount);
+    const { amount } = this.abilities.heal;
+    this.health = Math.min(100, this.health + amount);
     this.burst(this.playerX, this.playerY, '#4ade80', 28, 260);
-    this.texts.push({ x: this.playerX, y: this.playerY - 80, text: `+${ABILITIES.heal.amount}%`, life: 1.2, color: '#4ade80' });
+    this.texts.push({ x: this.playerX, y: this.playerY - 80, text: `+${amount}%`, life: 1.2, color: '#4ade80' });
     sfx.heal();
     this.sendStats();
   }
@@ -392,7 +419,7 @@ export class Game {
     if (this.multiArmed) {
       this.multiArmed = false;
       this.multiCharge = 0;
-      const { count, spread } = ABILITIES.multi;
+      const { count, spread } = this.abilities.multi;
       for (let i = 0; i < count; i++) this.spawnDart(angle - spread / 2 + (spread * i) / (count - 1), speed, 'me');
       sfx.multi();
     } else {
@@ -455,8 +482,8 @@ export class Game {
     }
 
     if (this.active) {
-      this.healCharge = Math.min(1, this.healCharge + dt / ABILITIES.heal.chargeTime);
-      this.multiCharge = Math.min(1, this.multiCharge + dt / ABILITIES.multi.chargeTime);
+      this.healCharge = Math.min(1, this.healCharge + dt / this.abilities.heal.chargeTime);
+      this.multiCharge = Math.min(1, this.multiCharge + dt / this.abilities.multi.chargeTime);
     }
 
     if (this.state === 'intermission') {
@@ -647,7 +674,7 @@ export class Game {
     this.particles = this.particles.filter((p) => p.life > 0);
     for (const t of this.texts) {
       t.life -= dt;
-      t.y -= 50 * dt;
+      t.y -= (t.rise ?? 50) * dt;
     }
     this.texts = this.texts.filter((t) => t.life > 0);
   }

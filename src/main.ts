@@ -4,6 +4,7 @@ import { sfx } from './game/audio.ts';
 import { Game, type Partner } from './game/Game.ts';
 import { linkedEdge, type LinkConfig, type NetMsg } from './net/link.ts';
 import { hostRoom, joinRoom, parseRoom, type Connection, type HostSession } from './net/peer.ts';
+import { isSkinUnlocked, unlockWave } from './game/progress.ts';
 import { getSkinId, setSkinId, SKINS } from './game/skins/index.ts';
 import { setupPwa } from './pwa.ts';
 import { flushPendingScore, fetchHall, submitScore } from './net/scores.ts';
@@ -54,7 +55,10 @@ const game = new Game($<HTMLCanvasElement>('game'), {
 function show(screen: Screen | null) {
   for (const s of screens) $(`screen-${s}`).classList.toggle('hidden', s !== screen);
   overlay.classList.toggle('hidden', screen === null);
-  if (screen === 'menu') $('menu-best').textContent = String(getBest());
+  if (screen === 'menu') {
+    $('menu-best').textContent = String(getBest());
+    renderSkinPicker();
+  }
 }
 
 function toast(msg: string, ms = 3000) {
@@ -153,8 +157,11 @@ function updateOverButtons() {
 function renderSkinPicker() {
   const picker = $('skin-picker');
   const current = getSkinId();
+  // a skin unlocked during the last game becomes available right away
+  if (game.skin.def.id !== current) game.setSkin(current);
   picker.replaceChildren(
     ...SKINS.map((skin) => {
+      const locked = !isSkinUnlocked(skin.id);
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'skin';
@@ -166,6 +173,20 @@ function renderSkinPicker() {
       const label = document.createElement('span');
       label.textContent = skin.name;
       b.append(img, label);
+      if (locked) {
+        b.classList.add('locked');
+        b.setAttribute('aria-disabled', 'true');
+        const note = document.createElement('small');
+        note.className = 'unlock';
+        note.textContent = `Unlocked after wave ${unlockWave(skin.id)}`;
+        const lock = document.createElement('span');
+        lock.className = 'lock';
+        lock.setAttribute('aria-hidden', 'true');
+        lock.textContent = '🔒';
+        b.append(note, lock);
+        b.setAttribute('aria-label', `${skin.name}, locked. ${note.textContent}.`);
+        return b;
+      }
       b.onclick = () => {
         setSkinId(skin.id);
         game.setSkin(skin.id);

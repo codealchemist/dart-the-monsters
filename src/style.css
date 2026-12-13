@@ -210,9 +210,16 @@ input {
   font-size: 13px;
   border-radius: 14px;
   width: 92px;
+  position: relative;
 }
 .skin img { width: 64px; height: 70px; object-fit: contain; }
 .skin[aria-checked='true'] { border-color: #fbbf24; background: rgba(251, 191, 36, 0.14); }
+.skin.locked { cursor: default; border-style: dashed; }
+.skin.locked:active { transform: none; }
+.skin.locked img { filter: grayscale(1) brightness(0.45); }
+.skin.locked > span:not(.lock) { color: #a5a0bd; }
+.skin .unlock { color: #fde68a; font-size: 10.5px; font-weight: 600; line-height: 1.2; max-width: 84px; }
+.skin .lock { position: absolute; top: 26px; left: 50%; transform: translateX(-50%); font-size: 22px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
 
 button.install { border-color: #4ade80; color: #bbf7d0; }
 

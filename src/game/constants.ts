@@ -37,6 +37,14 @@ export const ABILITIES = {
   multi: { chargeTime: 18, count: 9, spread: 1.0 /* radians across the fan */ },
 };
 
+/** After clearing UPGRADE_WAVE (see progress.ts): heal restores more, and the fan has 50% more darts. */
+export const UPGRADED_ABILITIES = {
+  heal: { ...ABILITIES.heal, amount: 60 },
+  multi: { ...ABILITIES.multi, count: Math.ceil(ABILITIES.multi.count * 1.5) },
+};
+
+export const abilitiesFor = (upgraded: boolean) => (upgraded ? UPGRADED_ABILITIES : ABILITIES);
+
 export const LIVES = 3;
 /** % health per second drained by each attacking monster */
 export const DRAIN_PER_MONSTER = 6;

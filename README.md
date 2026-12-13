@@ -20,6 +20,11 @@ misty top of the screen toward you; swipe to throw darts at them.
 - Waves grow in size and speed. Each monster's speed is random between a min and max
   that rise with the wave number. From wave 2 there are fast monsters; from wave 4,
   armored tanks with 3 HP.
+- **Unlocks** are saved on the device (the highest wave you've cleared, in
+  `localStorage`): the **Ranger** skin is locked until you clear wave 5, and
+  clearing wave 8 upgrades your abilities for good (heal restores 60% instead of
+  40%, and multi-dart fires 14 darts instead of 9). Both are announced in the game.
+  The values live in `src/game/progress.ts` and `src/game/constants.ts`.
 - Your high score is saved in `localStorage`.
 
 ## Hall of fame (solo)

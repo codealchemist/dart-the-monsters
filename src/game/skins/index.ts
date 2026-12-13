@@ -1,3 +1,4 @@
+import { isSkinUnlocked } from '../progress.ts';
 import { buildCatalog } from './catalog.ts';
 import type { SkinDef } from './types.ts';
 
@@ -17,9 +18,11 @@ if (!SKINS.length) throw new Error('No player skins found in src/assets/skins');
 
 const KEY = 'dart-the-monsters:skin';
 
+/** The chosen skin, or the first unlocked one if that's missing or still locked. */
 export function getSkinId(): string {
   const id = localStorage.getItem(KEY);
-  return SKINS.some((s) => s.id === id) ? id! : SKINS[0].id;
+  if (id && SKINS.some((s) => s.id === id) && isSkinUnlocked(id)) return id;
+  return (SKINS.find((s) => isSkinUnlocked(s.id)) ?? SKINS[0]).id;
 }
 
 export function setSkinId(id: string) {
