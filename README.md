@@ -119,15 +119,40 @@ itself: the arm follows your aim, pulls back while you drag, and snaps forward o
 throw. The player also leans into throws, breathes while idle, shakes when hurt, and
 holds a dart that reappears after each throw.
 
-To add a skin:
+To add a skin, use the Skin Lab below: it writes everything for you. By hand, put
+`body` and `arm` images (SVG, PNG or WebP with transparency; the arm pointing right,
+the shoulder joint near its left end) and a `skin.json` in `src/assets/skins/<id>/`,
+copying an existing skin's `skin.json` as a template. Points are in image pixels and
+`scale` is world units per image pixel (the screen is 1000 units tall).
 
-1. Put `body` and `arm` images (SVG or transparent PNG) in `src/assets/skins/<id>/`.
-   The arm must point to the right, with the shoulder joint near its left end.
-2. Add an entry to `SKINS` in `src/game/skins/index.ts` with the image sizes, the
-   body anchor and shoulder points, the arm pivot and hand points, and a scale (world
-   units per image pixel; the screen is 1000 units tall).
+### Skin Lab
 
-The skin picker on the menu lists every entry, and the choice is saved in
+Every folder in `src/assets/skins/` with a `skin.json` is a skin: the game finds them
+by itself, sorted by the `order` field (the lowest is the default skin). A folder
+holds `body.<svg|png|webp>`, `arm.<svg|png|webp>` and `skin.json` with the points,
+scale, resting angle and layers (`z`, higher draws on top).
+
+To make or edit skins, run the dev server and open `/skin-lab.html` (there's a
+🛠 Skin Lab link on the menu in dev). It's dev-only and not part of the build.
+
+1. Drop in a **sprite sheet** (one generated image with the body and the arm side by
+   side), or the two pieces separately, or pick an existing skin to edit it. For a
+   sheet, the lab removes a solid background, finds the body and the arm, and lets you
+   fix the boxes before cutting them out. Keep the arm apart from the body in the
+   image: a touching arm can be boxed by hand, but the body keeps a notch.
+2. Click or drag to place the body's anchor and right shoulder, and the arm's joint
+   and hand.
+3. Adjust the scale, the resting arm angle and the layers while the preview animates
+   with the game's own drawing code. Drag in the preview to aim and throw.
+4. Give it an id and a name and press **Save to game**. The lab shrinks bitmaps to
+   what a phone needs, writes the folder (asking before replacing an existing skin),
+   and keeps the original sheet in `art/skins/<id>/`. Open game tabs reload with the
+   new skin in the picker. Commit and deploy to ship it.
+
+Saving goes through a dev-server-only endpoint (`/__skin-lab/skins`) that accepts
+requests from this computer only, even though the dev server is reachable on the LAN.
+
+The skin picker on the menu lists every skin, and the choice is saved in
 `localStorage`. Images are rasterized once at their on-screen size, so SVGs stay
 crisp and cost nothing per frame.
 

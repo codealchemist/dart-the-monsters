@@ -16,6 +16,8 @@ export interface SkinDef {
     /** right shoulder, where the arm attaches */
     shoulderX: number;
     shoulderY: number;
+    /** drawing order: higher draws on top (default 0) */
+    z?: number;
   };
   arm: {
     src: string;
@@ -26,6 +28,8 @@ export interface SkinDef {
     pivotY: number;
     /** where the dart is held, along the arm's axis */
     handX: number;
+    /** drawing order: higher draws on top (default 1, in front of the body). The held dart goes with the arm. */
+    z?: number;
   };
   /** world units per image pixel */
   scale: number;

@@ -432,4 +432,13 @@ if (deepLink) {
   show('menu');
 }
 
-if (import.meta.env.DEV) (window as unknown as { game: Game }).game = game;
+if (import.meta.env.DEV) {
+  (window as unknown as { game: Game }).game = game;
+  // Dev-only shortcut to the Skin Lab; Vite drops this block from production builds.
+  const lab = document.createElement('a');
+  lab.href = '/skin-lab.html';
+  lab.className = 'devlink';
+  lab.textContent = '🛠 Skin Lab';
+  lab.title = 'Dev only: calibrate player skins';
+  $('screen-menu').append(lab);
+}

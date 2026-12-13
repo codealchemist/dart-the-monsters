@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Skin Lab · Dart the Monsters</title>
+    <meta name="robots" content="noindex" />
+  </head>
+  <body>
+    <header>
+      <a class="back" href="/">← Back to the game</a>
+      <h1>Skin Lab</h1>
+      <p>Load a body and an arm, click to place the points, check the live preview, then save it to the game. Dev only: this page isn't part of the build.</p>
+    </header>
+
+    <main>
+      <section class="panel" id="setup">
+        <h2>1 · Images</h2>
+        <label class="drop sheet" id="drop-sheet" tabindex="0">
+          <input type="file" id="file-sheet" accept="image/png,image/webp,image/jpeg" />
+          <b>Sprite sheet</b><span>One generated image with the body and the arm side by side</span><em id="name-sheet">Drop or choose a file</em>
+        </label>
+        <div id="sheet-tools" class="sheet-tools" hidden>
+          <canvas id="ed-sheet" class="editor"></canvas>
+          <div class="modes">
+            <label><input type="checkbox" id="bg-remove" /> Remove background</label>
+            <label class="grow">Tolerance <input type="range" id="bg-tol" min="4" max="140" step="1" value="40" /></label>
+          </div>
+          <div class="modes" role="radiogroup" aria-label="Box to draw">
+            <span class="hint">Drag on the sheet to redraw:</span>
+            <label><input type="radio" name="sheet-mode" value="body" checked /> <i class="dot anchor"></i>body box</label>
+            <label><input type="radio" name="sheet-mode" value="arm" /> <i class="dot shoulder"></i>arm box</label>
+          </div>
+          <div class="btnrow">
+            <button type="button" id="sheet-detect" class="secondary">Auto-detect</button>
+            <button type="button" id="sheet-swap" class="secondary">Swap body and arm</button>
+            <button type="button" id="sheet-use">Use these pieces</button>
+          </div>
+          <p id="sheet-status" class="hint" role="status"></p>
+        </div>
+        <p class="or">or load the two pieces separately</p>
+        <label>Start from an existing skin
+          <select id="existing"><option value="">— new skin —</option></select>
+        </label>
+        <div class="drops">
+          <label class="drop" id="drop-body" tabindex="0">
+            <input type="file" id="file-body" accept="image/png,image/webp,image/svg+xml,image/jpeg" />
+            <b>Body</b><span>Seen from behind, no throwing arm</span><em id="name-body">Drop or choose a file</em>
+          </label>
+          <label class="drop" id="drop-arm" tabindex="0">
+            <input type="file" id="file-arm" accept="image/png,image/webp,image/svg+xml,image/jpeg" />
+            <b>Arm</b><span>Pointing right, shoulder on the left</span><em id="name-arm">Drop or choose a file</em>
+          </label>
+        </div>
+        <p id="warnings" class="warn" role="status"></p>
+
+        <h2>2 · Size and pose</h2>
+        <label>Scale <small>world units per image pixel</small>
+          <span class="range"><input type="range" id="scale" min="0.02" max="1.5" step="0.005" /><input type="number" id="scale-n" min="0.01" max="5" step="0.005" /></span>
+        </label>
+        <p class="hint" id="size-hint"></p>
+        <label>Resting arm angle <small>degrees, 0 = right, −90 = up</small>
+          <span class="range"><input type="range" id="rest" min="-180" max="0" step="1" /><input type="number" id="rest-n" min="-180" max="0" step="1" /></span>
+        </label>
+        <div class="row">
+          <label>Body layer <small>z, higher on top</small><input type="number" id="z-body" step="1" value="0" /></label>
+          <label>Arm layer <small>z, higher on top</small><input type="number" id="z-arm" step="1" value="1" /></label>
+        </div>
+        <button type="button" id="z-flip" class="secondary">Flip: arm behind / in front of body</button>
+
+        <h2>3 · Name it</h2>
+        <div class="row">
+          <label>Id <input id="skin-id" placeholder="ranger-hd" spellcheck="false" /></label>
+          <label>Name <input id="skin-name" placeholder="Ranger HD" /></label>
+        </div>
+        <p id="id-error" class="warn" role="alert"></p>
+      </section>
+
+      <section class="panel">
+        <h2>Body points <small>click or drag to place</small></h2>
+        <div class="modes" role="radiogroup">
+          <label><input type="radio" name="body-mode" value="anchor" checked /> <i class="dot anchor"></i>Anchor</label>
+          <label><input type="radio" name="body-mode" value="shoulder" /> <i class="dot shoulder"></i>Right shoulder</label>
+        </div>
+        <canvas id="ed-body" class="editor"></canvas>
+        <div class="coords">
+          <label>Anchor x <input type="number" id="anchor-x" step="1" /></label>
+          <label>y <input type="number" id="anchor-y" step="1" /></label>
+          <label>Shoulder x <input type="number" id="shoulder-x" step="1" /></label>
+          <label>y <input type="number" id="shoulder-y" step="1" /></label>
+        </div>
+        <p class="hint">The anchor goes on the player's spot in the game, about the body's center of mass. The shoulder is where the arm turns.</p>
+
+        <h2>Arm points</h2>
+        <div class="modes" role="radiogroup">
+          <label><input type="radio" name="arm-mode" value="pivot" checked /> <i class="dot shoulder"></i>Shoulder joint</label>
+          <label><input type="radio" name="arm-mode" value="hand" /> <i class="dot hand"></i>Hand</label>
+        </div>
+        <canvas id="ed-arm" class="editor short"></canvas>
+        <div class="coords">
+          <label>Joint x <input type="number" id="pivot-x" step="1" /></label>
+          <label>y <input type="number" id="pivot-y" step="1" /></label>
+          <label>Hand x <input type="number" id="hand-x" step="1" /></label>
+        </div>
+        <p class="hint">The arm rotates around the joint. The dart is held at the hand, on the line through the joint.</p>
+      </section>
+
+      <section class="panel">
+        <h2>Preview <small>drag to aim, release to throw</small></h2>
+        <div class="modes">
+          <label>Zoom
+            <select id="zoom">
+              <option value="0.8">Phone size</option>
+              <option value="1.6" selected>2×</option>
+              <option value="3">4×</option>
+            </select>
+          </label>
+          <label><input type="checkbox" id="demo" checked /> Auto demo</label>
+          <label><input type="checkbox" id="show-points" /> Show points</label>
+        </div>
+        <canvas id="preview"></canvas>
+
+        <h2>4 · Save to the game</h2>
+        <div class="btnrow">
+          <button id="save" type="button">Save to game</button>
+          <label class="check"><input type="checkbox" id="save-sheet" checked /> Also keep the original sheet in <code>art/skins/</code></label>
+        </div>
+        <p id="save-status" class="hint" role="status">Writes the optimized images and <code>skin.json</code> to <code>src/assets/skins/&lt;id&gt;/</code>. The game reloads by itself; commit and deploy to ship it.</p>
+        <textarea id="output" readonly spellcheck="false"></textarea>
+        <div class="btnrow">
+          <button id="export" type="button" class="secondary">Download files instead</button>
+          <button id="copy" type="button" class="secondary">Copy skin.json</button>
+        </div>
+        <p id="export-status" class="hint" role="status"></p>
+      </section>
+    </main>
+    <script type="module" src="/src/lab/skin-lab.ts"></script>
+  </body>
+</html>

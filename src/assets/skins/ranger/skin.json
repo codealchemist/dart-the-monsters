@@ -1,0 +1,25 @@
+{
+  "name": "Ranger",
+  "order": 0,
+  "body": {
+    "file": "body.webp",
+    "w": 265,
+    "h": 444,
+    "anchorX": 133,
+    "anchorY": 257,
+    "shoulderX": 186,
+    "shoulderY": 232,
+    "z": 1
+  },
+  "arm": {
+    "file": "arm.webp",
+    "w": 217,
+    "h": 83,
+    "pivotX": 34,
+    "pivotY": 43,
+    "handX": 176,
+    "z": 0
+  },
+  "scale": 0.4,
+  "restAngle": -1.047
+}

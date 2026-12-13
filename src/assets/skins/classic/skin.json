@@ -1,0 +1,8 @@
+{
+  "name": "Classic",
+  "order": 1,
+  "body": { "file": "body.svg", "w": 240, "h": 260, "anchorX": 120, "anchorY": 150, "shoulderX": 166, "shoulderY": 128 },
+  "arm": { "file": "arm.svg", "w": 120, "h": 44, "pivotX": 16, "pivotY": 22, "handX": 96 },
+  "scale": 0.5,
+  "restAngle": -0.75
+}

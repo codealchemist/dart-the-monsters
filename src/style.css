@@ -219,3 +219,14 @@ input[aria-invalid='true'] { border-color: #f87171; }
 .hall .pts { font-weight: 800; color: #fde68a; text-align: right; }
 .hall .pts small { display: block; color: #c4b5fd; font-weight: 500; font-size: 11px; }
 .hall li.me { background: rgba(74, 222, 128, 0.15); }
+
+.devlink {
+  align-self: center;
+  padding: 6px 12px;
+  border: 1px dashed rgba(251, 191, 36, 0.6);
+  border-radius: 10px;
+  color: #fde68a;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}

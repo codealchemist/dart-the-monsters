@@ -1,6 +1,8 @@
-import { ATTACK_Y, DART, LIVES } from './constants.ts';
+import { ATTACK_Y, LIVES } from './constants.ts';
+import { drawDart } from './draw-dart.ts';
+import { drawSkin } from './skins/draw.ts';
 import { persp, type Game } from './Game.ts';
-import type { Dart, Monster } from './types.ts';
+import type { Monster } from './types.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -278,58 +280,6 @@ function drawMonster(ctx: Ctx, m: Monster, g: Game) {
   ctx.restore();
 }
 
-function drawDart(ctx: Ctx, d: Dart) {
-  const alpha = d.dropped > 0 ? Math.min(1, d.dropped / 0.5) : 1;
-  const L = DART.length;
-  const speed = Math.hypot(d.vx, d.vy);
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  ctx.translate(d.x, d.y);
-  ctx.rotate(d.angle);
-
-  if (d.dropped <= 0 && speed > 600) {
-    const trail = Math.min(140, speed * 0.05);
-    const grd = ctx.createLinearGradient(-L - trail, 0, -L, 0);
-    grd.addColorStop(0, 'rgba(255,255,255,0)');
-    grd.addColorStop(1, 'rgba(255,255,255,0.35)');
-    ctx.strokeStyle = grd;
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-L - trail, 0);
-    ctx.lineTo(-L, 0);
-    ctx.stroke();
-  }
-
-  // shaft
-  ctx.strokeStyle = '#d6d3d1';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(-L, 0);
-  ctx.lineTo(-4, 0);
-  ctx.stroke();
-  // barrel
-  ctx.fillStyle = '#57534e';
-  ctx.fillRect(-L * 0.55, -2.5, L * 0.35, 5);
-  // tip
-  ctx.fillStyle = '#e7e5e4';
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(-8, -2.5);
-  ctx.lineTo(-8, 2.5);
-  ctx.fill();
-  // flights
-  const flight = d.owner === 'me' ? '#ef4444' : '#38bdf8';
-  ctx.fillStyle = flight;
-  ctx.beginPath();
-  ctx.moveTo(-L + 10, 0);
-  ctx.lineTo(-L - 2, -8);
-  ctx.lineTo(-L - 4, 0);
-  ctx.lineTo(-L - 2, 8);
-  ctx.closePath();
-  ctx.fill();
-  ctx.restore();
-}
-
 function drawPlayer(ctx: Ctx, g: Game) {
   const x = g.playerX;
   const y = g.playerY;
@@ -364,52 +314,29 @@ function drawPlayer(ctx: Ctx, g: Game) {
     ctx.setLineDash([]);
   }
 
-  const def = g.skin.def;
-  const k = g.dpr * g.scale;
-  const body = g.skin.bitmap('body', k);
-  const arm = g.skin.bitmap('arm', k);
-  const bw = def.body.w * def.scale;
-  const bh = def.body.h * def.scale;
-  const feetY = y + (def.body.h - def.body.anchorY) * def.scale - 8;
-
-  ctx.fillStyle = 'rgba(0,0,0,0.3)';
-  ctx.beginPath();
-  ctx.ellipse(x, feetY, bw * 0.4, 11, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.save();
-  // hurt shake, idle breathing and a lean into each throw
-  if (g.hurtFlash > 0.2) ctx.translate((Math.random() - 0.5) * 4 * g.hurtFlash, 0);
-  const lean = g.throwAnim * Math.cos(g.armAngle) * 0.12;
-  const breathe = 1 + Math.sin(g.time * 2.4) * 0.015;
-  ctx.translate(x, feetY);
-  ctx.rotate(lean);
-  ctx.scale(1 / breathe, breathe);
-  ctx.translate(-x, -feetY);
-
-  if (body && arm) {
-    ctx.drawImage(body, x - def.body.anchorX * def.scale, y - def.body.anchorY * def.scale, bw, bh);
-    if (g.reload <= 0 && g.active) {
-      const h = g.hand();
-      const a = g.armAngle;
-      drawDart(ctx, {
-        x: h.x + Math.cos(a) * 20, y: h.y + Math.sin(a) * 20, px: 0, py: 0, vx: 0, vy: 0,
-        owner: 'me', angle: a, dropped: 0,
-      });
-    }
-    const s = g.shoulder;
-    const ext = (g.armExtend - 1) * (def.arm.handX - def.arm.pivotX) * def.scale;
-    ctx.translate(s.x, s.y);
-    ctx.rotate(g.armAngle);
-    ctx.drawImage(arm, ext - def.arm.pivotX * def.scale, -def.arm.pivotY * def.scale, def.arm.w * def.scale, def.arm.h * def.scale);
-  } else {
+  const drawn = drawSkin(
+    ctx,
+    g.skin,
+    {
+      x,
+      y,
+      armAngle: g.armAngle,
+      armExtend: g.armExtend,
+      // lean into each throw, breathe while idle, shake when hurt
+      lean: g.throwAnim * Math.cos(g.armAngle) * 0.12,
+      breathe: 1 + Math.sin(g.time * 2.4) * 0.015,
+      shakeX: g.hurtFlash > 0.2 ? (Math.random() - 0.5) * 4 * g.hurtFlash : 0,
+      holdingDart: g.reload <= 0 && g.active,
+    },
+    g.dpr * g.scale,
+  );
+  if (!drawn) {
     // images still loading
     ctx.fillStyle = '#2563eb';
     ctx.beginPath();
     ctx.ellipse(x, y, 32, 40, 0, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.restore();
 }
 
 function drawHud(ctx: Ctx, g: Game) {

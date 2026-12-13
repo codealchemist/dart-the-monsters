@@ -14,6 +14,7 @@ import {
   WORLD_H,
 } from './constants.ts';
 import { SwipeInput, type Throw } from './input.ts';
+import { skinHand, skinShoulder } from './skins/draw.ts';
 import { getSkinId, LoadedSkin, skinById } from './skins/index.ts';
 import { render } from './render.ts';
 import type { Dart, DartOwner, FloatText, Monster, Particle } from './types.ts';
@@ -139,11 +140,7 @@ export class Game {
   }
   /** Right shoulder in world coordinates. */
   get shoulder() {
-    const d = this.skin.def;
-    return {
-      x: this.playerX + (d.body.shoulderX - d.body.anchorX) * d.scale,
-      y: this.playerY + (d.body.shoulderY - d.body.anchorY) * d.scale,
-    };
+    return skinShoulder(this.skin.def, this.playerX, this.playerY);
   }
 
   /** Arm reach factor: cocked back while aiming, extended right after a throw. */
@@ -152,10 +149,7 @@ export class Game {
   }
 
   hand(angle = this.armAngle, extend = this.armExtend) {
-    const d = this.skin.def;
-    const s = this.shoulder;
-    const len = (d.arm.handX - d.arm.pivotX) * d.scale * extend;
-    return { x: s.x + Math.cos(angle) * len, y: s.y + Math.sin(angle) * len };
+    return skinHand(this.skin.def, this.playerX, this.playerY, angle, extend);
   }
 
   setSkin(id: string) {
