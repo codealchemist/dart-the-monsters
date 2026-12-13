@@ -11,6 +11,8 @@ import { getBest, getPlayerName, setPlayerName } from './storage.ts';
 import { randomPlayerName } from '../shared/names.ts';
 import { nameKey, validatePlayerName } from '../shared/player-name.ts';
 import type { HallEntry } from '../shared/hall-of-fame.ts';
+// Vite bundles only this field from package.json, not the whole file.
+import { version } from '../package.json';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -429,6 +431,7 @@ btnMulti.addEventListener('pointerdown', (e) => {
 
 // ------------------------------------------------------------------ boot
 
+$('app-version').textContent = `v${version}`;
 setupPwa($<HTMLButtonElement>('btn-install'), $('ios-install'));
 void flushPendingScore();
 window.addEventListener('online', () => void flushPendingScore());

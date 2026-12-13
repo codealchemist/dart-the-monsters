@@ -58,6 +58,7 @@ h2 { margin: 0; font-size: 30px; }
 p { margin: 0; }
 .best { color: #fde68a; }
 .hint { color: #c4b5fd; font-size: 14px; line-height: 1.4; }
+.version { color: #8b7fb8; font-size: 12px; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
 .status { font-weight: 600; min-height: 1.3em; }
 .score { font-size: 24px; }
 .score b { font-size: 40px; display: block; }
