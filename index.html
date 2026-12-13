@@ -66,12 +66,14 @@
       <section id="screen-menu" class="screen">
         <h1>Dart<br /><small>the</small> Monsters</h1>
         <p class="best">Best: <b id="menu-best">0</b> <span class="coins" title="Dart coins"><span class="coin" aria-hidden="true"></span><b id="menu-coins">0</b><span class="sr-only"> dart coins</span></span></p>
+        <p id="menu-daily" class="daily hidden"></p>
         <div id="skin-picker" class="skins" role="radiogroup" aria-label="Player skin"></div>
         <button id="btn-solo" class="primary">Play solo</button>
         <button id="btn-host">Host 2-player</button>
         <button id="btn-join-open">Join a game</button>
         <button id="btn-shop" class="shop-btn">Shop</button>
         <button id="btn-hall">Hall of fame</button>
+        <button id="btn-stats">Your stats</button>
         <button id="btn-install" class="install hidden">Install app</button>
         <p id="ios-install" class="hint hidden">Install: tap <b>Share</b> then <b>Add to Home Screen</b>.</p>
         <p class="hint">Swipe to throw darts. Faster swipes fly farther.</p>
@@ -107,12 +109,23 @@
         <button class="back">Back</button>
       </section>
 
+      <section id="screen-stats" class="screen hidden">
+        <h1>Dart<br /><small>the</small> Monsters</h1>
+        <div class="panel">
+          <h2>Your stats</h2>
+          <dl id="stats-list" class="stats"></dl>
+          <p id="stats-today" class="prompt"></p>
+        </div>
+        <button class="back">Back</button>
+      </section>
+
       <section id="screen-shop" class="screen hidden">
         <h1>Dart<br /><small>the</small> Monsters</h1>
         <div class="panel">
           <h2>Shop</h2>
           <p class="wallet"><span class="coins big"><span class="coin" aria-hidden="true"></span><b id="shop-coins">0</b></span> <span class="wallet-label">dart coins</span></p>
-          <p class="prompt">Clearing a wave pays its points × the wave number: 800 points in wave 5 pay 4,000. Upgrades are yours for good.</p>
+          <p class="prompt">Clearing a wave pays dart coins for its points, more each wave up to wave 10, less after. Only your first 3 games each day pay (a game counts once it clears a wave). Upgrades are yours for good.</p>
+          <p id="shop-daily" class="daily hidden"></p>
           <ul id="shop-list" class="shop"></ul>
           <p id="shop-status" class="status" role="status"></p>
         </div>
@@ -168,6 +181,7 @@
         <p id="over-high" class="newhigh hidden">New high score!</p>
         <p class="best">Best: <b id="over-best">0</b></p>
         <p id="over-coins" class="coins-earned"></p>
+        <p id="over-daily" class="daily hidden"></p>
         <p id="over-partner" class="hint"></p>
         <p id="over-hall" class="status"></p>
         <button id="btn-again" class="primary">Play again</button>

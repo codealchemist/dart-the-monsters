@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { COIN_COUNT_TIME, RESULT_FIRST, RESULT_GAP, RESULT_REST } from '../src/game/constants.ts';
-import { bothDone, buildReport, resultsDone, skipAhead, stepReport, type ReportEvent, type WaveResults } from '../src/game/report.ts';
+import { bothDone, buildReport, coinDetail, resultsDone, skipAhead, stepReport, type ReportEvent, type WaveResults } from '../src/game/report.ts';
 
 const results = (over: Partial<WaveResults> = {}): WaveResults => ({
   wave: 3,
@@ -8,6 +8,7 @@ const results = (over: Partial<WaveResults> = {}): WaveResults => ({
   points: 300,
   bonus: 150,
   coins: 1350,
+  paid: true,
   news: [],
   now: 100,
   autoContinue: true,
@@ -32,7 +33,7 @@ describe('wave results', () => {
       ['coins', 'Dart coins', 1350],
       ['unlock', 'Ranger unlocked!', undefined],
     ]);
-    expect(r.lines[3].detail).toBe('450 points × wave 3');
+    expect(r.lines[3].detail).toBe('450 points × 3');
   });
 
   it('shows one line every 2 seconds, rests, then ends once', () => {
@@ -66,6 +67,14 @@ describe('wave results', () => {
     const r = buildReport(results({ wave: 8, news: [{ title: 'Abilities upgraded!', detail: '…', enhancement: true }] }));
     const at = play(r, 20).find((x) => x.e.type === 'line' && x.e.line.kind === 'unlock' && x.e.line.enhancement);
     expect(at?.t).toBeCloseTo(RESULT_FIRST + RESULT_GAP * 4, 1);
+  });
+});
+
+describe('the coins line', () => {
+  it('says the rate, or why there are no coins', () => {
+    expect(coinDetail(450, 1350, true)).toBe('450 points × 3');
+    expect(coinDetail(4366, 8383, true)).toBe('4,366 points × 1.9');
+    expect(coinDetail(4366, 0, false)).toBe('Only 3 games a day pay: more tomorrow');
   });
 });
 

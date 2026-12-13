@@ -6,6 +6,8 @@ import {
   addCoins,
   buy,
   coinsForWave,
+  REWARD,
+  UPGRADES,
   formatCoins,
   EXPLODE_PRICES,
   TIER_PRICES,
@@ -18,6 +20,7 @@ import {
   type Tiers,
 } from '../src/game/upgrades.ts';
 import { memoryStorage } from './memory-storage.ts';
+import { PAID_GAMES } from '../src/game/daily.ts';
 
 const tiers = (t: Partial<Tiers>): Tiers => ({ ...NO_TIERS, ...t });
 
@@ -25,13 +28,20 @@ describe('dart coins and the shop', () => {
   beforeEach(() => vi.stubGlobal('localStorage', memoryStorage()));
   afterEach(() => vi.unstubAllGlobals());
 
-  it("pays the wave's points times its number, and keeps coins across games", () => {
-    expect(coinsForWave(1, 130)).toBe(130);
-    expect(coinsForWave(5, 800)).toBe(4000);
+  it('pays more per point up to wave 10, less after, and keeps coins across games', () => {
+    expect(coinsForWave(1, 1000)).toBe(300);
+    expect(coinsForWave(5, 1000)).toBe(1500);
+    expect(coinsForWave(10, 1000)).toBe(3000);
+    expect(coinsForWave(12, 1000)).toBe(1920); // 3 × 0.8²
     expect(coinsForWave(3, 0)).toBe(0);
-    addCoins(coinsForWave(5, 800));
-    addCoins(coinsForWave(6, 1000));
-    expect(getCoins()).toBe(10_000);
+    // past the peak a wave always pays something
+    expect(coinsForWave(40, 1)).toBe(REWARD.minWaveCoins);
+    // a game past today's paid ones pays nothing
+    expect(coinsForWave(10, 1000, false)).toBe(0);
+    expect(coinsForWave(40, 1, false)).toBe(0);
+    addCoins(coinsForWave(5, 1000));
+    addCoins(coinsForWave(10, 1000));
+    expect(getCoins()).toBe(4500);
   });
 
   it('shows small amounts in full and big ones short', () => {
@@ -45,24 +55,50 @@ describe('dart coins and the shop', () => {
     expect(formatCoins(999_999)).toBe('999.9K');
   });
 
-  it('prices tiers by how far one good run gets: past wave 7, 9 and 12', () => {
+  describe('how far coins go (one good run: every monster of every wave killed)', () => {
     // expected points of a wave where every monster dies (the kind mix averaged), plus the clear bonus
     const wavePoints = (w: number) => {
       const c = waveConfig(w);
       return Math.round(c.count * averagePoints(c) * (1 + (w - 1) * 0.15)) + 50 * w;
     };
-    const run = (lastCleared: number) => Array.from({ length: lastCleared }, (_, i) => coinsForWave(i + 1, wavePoints(i + 1))).reduce((a, b) => a + b, 0);
-    // waves cleared to afford each tier, i.e. reaching wave 8, 9 and 12
-    for (const [i, cleared] of [7, 8, 11].entries()) {
-      expect(run(cleared)).toBeGreaterThanOrEqual(TIER_PRICES[i]);
-      expect(run(cleared - 1)).toBeLessThan(TIER_PRICES[i]);
-    }
-    // exploding darts cost three times as much: reaching wave 11, 12 and 15
-    expect(upgradeById('explode').prices).toEqual([72_000, 115_200, 270_000]);
-    for (const [i, cleared] of [10, 11, 14].entries()) {
-      expect(run(cleared)).toBeGreaterThanOrEqual(EXPLODE_PRICES[i]);
-      expect(run(cleared - 1)).toBeLessThan(EXPLODE_PRICES[i]);
-    }
+    /** coins for clearing waves 1..`to` in one game (unpaid: past today's paid games) */
+    const run = (to: number, paid = true) => {
+      let total = 0;
+      for (let w = 1; w <= to; w++) total += coinsForWave(w, wavePoints(w), paid);
+      return total;
+    };
+    /** a day of `runs` games, each to wave `to`: only the first PAID_GAMES pay */
+    const day = (runs: number, to: number) => Array.from({ length: runs }, (_, i) => run(to, i < PAID_GAMES)).reduce((a, b) => a + b, 0);
+    const shopTotal = UPGRADES.reduce((a, u) => a + u.prices.reduce((x, y) => x + y, 0), 0);
+
+    it('the first upgrade takes a run of at least 10 waves', () => {
+      const cheapest = Math.min(...UPGRADES.map((u) => u.prices[0]));
+      expect(run(10)).toBeGreaterThanOrEqual(cheapest);
+      expect(run(9)).toBeLessThan(cheapest);
+    });
+
+    it('waves past 10 pay less and less', () => {
+      const wave = (w: number) => coinsForWave(w, wavePoints(w));
+      for (let w = 11; w < 40; w++) expect(wave(w + 1)).toBeLessThanOrEqual(wave(w));
+      expect(wave(11)).toBeLessThan(wave(10));
+    });
+
+    it("a run past wave 30 buys a few upgrades, not the shop", () => {
+      expect(run(30)).toBeLessThan(150_000);
+      expect(run(40)).toBeLessThan(shopTotal / 8);
+    });
+
+    it('four runs past wave 30 in a day stay far from buying everything: the 4th pays nothing', () => {
+      expect(day(4, 32)).toBe(day(3, 32));
+      expect(day(4, 32)).toBeLessThan(shopTotal / 3);
+      // more games that day add nothing
+      expect(day(10, 32)).toBe(day(3, 32));
+    });
+
+    it('exploding darts cost three times as much', () => {
+      expect(upgradeById('explode').prices).toEqual(EXPLODE_PRICES);
+      expect(EXPLODE_PRICES).toEqual(TIER_PRICES.map((p) => p * 3));
+    });
   });
 
   it('buys tiers in order, spends coins, and stops at the top tier', () => {

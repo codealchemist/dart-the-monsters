@@ -116,8 +116,27 @@ export const UPGRADES: readonly UpgradeDef[] = [
 export const upgradeById = (id: UpgradeId) => UPGRADES.find((u) => u.id === id)!;
 export const NO_TIERS: Tiers = { regen: 0, multi: 0, pierce: 0, slow: 0, explode: 0 };
 
-/** Coins for clearing wave `n` after scoring `points` in it. */
-export const coinsForWave = (n: number, points: number) => Math.max(0, Math.round(points)) * n;
+/**
+ * Dart coins per point scored, by wave: the rate climbs to its peak at
+ * PEAK_WAVE, so a first upgrade takes a run of 10 waves, then falls each wave
+ * after (upgrades make long runs easier), never below MIN_WAVE_COINS a wave.
+ */
+export const REWARD = { peakWave: 10, perWave: 0.3, falloff: 0.8, minWaveCoins: 1_000 } as const;
+
+export function coinRate(n: number): number {
+  const peak = REWARD.peakWave;
+  return n <= peak ? REWARD.perWave * n : REWARD.perWave * peak * REWARD.falloff ** (n - peak);
+}
+
+/**
+ * Coins for clearing wave `n` after scoring `points` in it; nothing when the
+ * game isn't `paid` (today's paid games were used up: see daily.ts).
+ */
+export function coinsForWave(n: number, points: number, paid = true): number {
+  if (!paid) return 0;
+  const coins = Math.max(0, points) * coinRate(n);
+  return Math.round(n > REWARD.peakWave ? Math.max(REWARD.minWaveCoins, coins) : coins);
+}
 
 /**
  * Coin amounts for display: 9,850 in full, 24.6K and 1.2M when they get big.

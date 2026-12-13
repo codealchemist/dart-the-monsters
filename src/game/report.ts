@@ -3,6 +3,7 @@
  * host may start the next wave. Pure logic: Game plays the sounds and applies
  * what each step reports, so this file can be tested without a canvas.
  */
+import { PAID_GAMES } from './daily.ts';
 import { COIN_COUNT_TIME, RESULT_FIRST, RESULT_GAP, RESULT_REST } from './constants.ts';
 import { formatNumber } from './upgrades.ts';
 
@@ -55,6 +56,8 @@ export interface WaveResults {
   points: number;
   bonus: number;
   coins: number;
+  /** this game pays coins (false: today's paid games were used up before it) */
+  paid: boolean;
   /** unlocks this clear brought */
   news: News[];
   /** game time of the clear */
@@ -63,12 +66,20 @@ export interface WaveResults {
   autoContinue: boolean;
 }
 
+/** How the coins came about: the rate they were paid at, or why there are none. */
+export function coinDetail(points: number, coins: number, paid: boolean): string {
+  if (!paid) return `Only ${PAID_GAMES} games a day pay: more tomorrow`;
+  if (!points) return 'Wave reward';
+  const rate = Math.round((coins / points) * 10) / 10;
+  return `${formatNumber(points)} points × ${rate}`;
+}
+
 export function buildReport(r: WaveResults): WaveReport {
   const lines: Line[] = [
     { kind: 'stat', label: 'Monsters defeated', value: formatNumber(r.kills), color: '#fff' },
     { kind: 'stat', label: 'Points', value: formatNumber(r.points), color: '#fff' },
     { kind: 'stat', label: 'Clear bonus', value: `+${formatNumber(r.bonus)}`, color: '#fde68a' },
-    { kind: 'coins', label: 'Dart coins', detail: `${formatNumber(r.points + r.bonus)} points × wave ${r.wave}`, coins: r.coins, color: '#facc15' },
+    { kind: 'coins', label: 'Dart coins', detail: coinDetail(r.points + r.bonus, r.coins, r.paid), coins: r.coins, color: '#facc15' },
     ...r.news.map((x): Line => ({ kind: 'unlock', label: x.title, detail: x.detail, color: '#86efac', enhancement: x.enhancement })),
   ];
   const timed = lines.map((l, i) => ({ ...l, at: RESULT_FIRST + RESULT_GAP * i }) as ReportLine);

@@ -36,12 +36,30 @@ misty top of the screen toward you; swipe to throw darts at them.
   moves on by itself after a short rest so nobody waits on the other. Timings
   are in `src/game/constants.ts`.
 - **Pause**: the ⏸ button at the top (or `P` / `Esc`), solo only.
-- **Dart coins**: clearing a wave pays the points you scored in it times the
-  wave number (800 points in wave 5 pay 4,000), saved across games. Spend them in
-  the **Shop** (menu, or straight from the game-over screen) on permanent upgrades, three tiers each. Tiers cost
-  **24,000 / 38,400 / 90,000**, so in one good run tier 1 needs you past wave 7,
-  tier 2 to reach wave 9 and tier 3 to reach wave 12. Exploding darts cost three
-  times as much (**72,000 / 115,200 / 270,000**: waves 11, 12 and 15).
+- **Your stats** (menu): highest wave reached, best score, most kills in a
+  game, monsters killed, darts thrown, accuracy (darts that hit a monster),
+  best hit streak (darts in a row that hit), games played and dart coins
+  earned, plus how many of today's paid games are used. Kept on the device; a game adds to
+  them at every cleared wave and when it ends (`src/game/stats.ts`).
+- **Dart coins**: clearing a wave pays coins for the points you scored in it,
+  saved across games. The rate per point climbs to its peak at wave 10 (0.3 ×
+  the wave number, so 3 coins a point at wave 10), then drops 20% each wave
+  after, since upgrades make long runs easier; a wave past 10 always pays at
+  least 1,000. In one good run that's about 27K by wave 10, 91K by wave 20 and
+  112K by wave 30, then little more.
+  - **Daily limit**: only your first **3 games** each day (local time) pay
+    dart coins. A game takes one of those slots when it clears its first wave
+    (losing in wave 1 doesn't use one up), then pays for every wave it clears;
+    later games that day pay nothing (their wave-1 banner and results say so).
+    Three runs past wave 30 earn about 340K a day: a third of the ~1.07M the
+    whole shop costs. The menu, shop and game-over screen show how many paid
+    games are left once one is used. Values are in `src/game/upgrades.ts`
+    (`REWARD`) and `src/game/daily.ts` (`PAID_GAMES`).
+  - Spend them in the **Shop** (menu, or straight from the game-over screen) on
+    permanent upgrades, three tiers each. Tiers cost **24,000 / 38,400 /
+    90,000**: one good run affords tier 1 after 10 waves, tier 2 after 12 and
+    tier 3 after 20. Exploding darts cost three times as much
+    (**72,000 / 115,200 / 270,000**).
 
   | Upgrade | Per tier |
   |---|---|

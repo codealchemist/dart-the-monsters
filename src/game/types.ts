@@ -41,6 +41,8 @@ export interface Dart {
   pierce?: number;
   /** exploding darts: blast radii, set when the upgrade is owned */
   explode?: { kill: number; damage: number };
+  /** it has hit a monster (for accuracy and hit streaks) */
+  hit?: boolean;
 }
 
 /** an exploding dart's shockwave, drawn as an expanding ring */

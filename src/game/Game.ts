@@ -20,6 +20,8 @@ import { bodyY, findHit, persp } from './hit.ts';
 import { abilitiesUpgraded, recordWaveCleared } from './progress.ts';
 import { activeBadges, addCoins, coinsForWave, ENHANCED, getTiers, playerStats, type Badge, type Tiers } from './upgrades.ts';
 import { render } from './render.ts';
+import { claimPaidGame, paidGamesLeft } from './daily.ts';
+import { addGame, NO_TALLY, type GameTally } from './stats.ts';
 import { bothDone, buildReport, resultsDone, skipAhead, stepReport, type News, type WaveReport } from './report.ts';
 import { BLAST_LIFE, type Blast, type Dart, type DartOwner, type FloatText, type Monster, type Particle } from './types.ts';
 import { HOP, JUMPER_WAVE, KIND_STATS, pickKind, spawnTimes, waveConfig, type WaveConfig } from './waves.ts';
@@ -99,6 +101,13 @@ export class Game {
   enhancedAt = -Infinity;
   /** dart coins earned this game */
   coinsEarned = 0;
+  /** this game's numbers for the player stats, and the part already saved */
+  private tally: GameTally = { ...NO_TALLY };
+  private savedTally: GameTally = NO_TALLY;
+  /** darts in a row that hit */
+  private streak = 0;
+  /** whether this game pays dart coins: decided when it clears its first wave (null: not yet) */
+  paid: boolean | null = null;
   /** points scored since the current wave started (kills, assists, the clear bonus): pays its coins */
   private waveScore = 0;
   /** monsters this player killed in the current wave */
@@ -158,6 +167,7 @@ export class Game {
     window.addEventListener('resize', this.resize);
     window.visualViewport?.addEventListener('resize', this.resize);
     document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.saveStats(); // the page may be closed next
       if (document.hidden && !this.partner && this.state !== 'over' && this.state !== 'idle') this.paused = true;
     });
     window.addEventListener('keydown', (e) => {
@@ -253,6 +263,11 @@ export class Game {
     this.multiCharge = 0;
     this.slowCharge = 0;
     this.slowLeft = 0;
+    this.saveStats(); // a game left without stop() still counts
+    this.tally = { ...NO_TALLY };
+    this.savedTally = NO_TALLY;
+    this.streak = 0;
+    this.paid = null;
     this.coinsEarned = 0;
     this.blasts = [];
     this.enhancedAt = -Infinity;
@@ -267,11 +282,12 @@ export class Game {
     this.report = null;
     this.diedAt = null;
     this.state = 'idle';
-    this.queueWave(1, 'Get ready!');
+    this.queueWave(1, paidGamesLeft() ? 'Get ready!' : 'Get ready! (no dart coins today)');
     this.sendStats();
   }
 
   stop() {
+    this.saveStats();
     this.state = 'idle';
     this.diedAt = null;
     this.paused = false;
@@ -296,6 +312,7 @@ export class Game {
 
   private startWave() {
     this.waveCfg = waveConfig(this.pendingWave);
+    this.tally.wave = Math.max(this.tally.wave, this.pendingWave);
     this.spawnQueue = spawnTimes(this.waveCfg);
     this.waveTime = 0;
     this.waveScore = 0;
@@ -314,13 +331,24 @@ export class Game {
     const points = this.waveScore;
     const bonus = 50 * n;
     this.addScore(bonus);
-    const coins = coinsForWave(n, points + bonus);
+    this.paid ??= claimPaidGame(); // the first clear takes one of today's paid games
+    const paid = this.paid;
+    const coins = coinsForWave(n, points + bonus, paid);
     addCoins(coins);
     this.coinsEarned += coins;
+    this.tally.coins += coins;
+    this.saveStats();
     const news = this.recordProgress();
-    this.report = buildReport({ wave: n, kills: this.waveKills, points, bonus, coins, news, now: this.time, autoContinue: !!this.partner });
+    this.report = buildReport({ wave: n, kills: this.waveKills, points, bonus, coins, paid, news, now: this.time, autoContinue: !!this.partner });
     this.banner = null;
     this.state = 'results';
+  }
+
+  /** Adds this game's progress to the lifetime stats (only what's new since the last save). */
+  private saveStats() {
+    if (!this.tally.wave) return; // no wave played yet: not a game
+    addGame(this.savedTally, this.tally);
+    this.savedTally = { ...this.tally };
   }
 
   /** Pausing is solo only: a 2-player game keeps running for the partner. */
@@ -426,6 +454,7 @@ export class Game {
   private gameOver() {
     this.state = 'over';
     this.diedAt = this.time;
+    this.saveStats();
     this.multiArmed = false;
     for (const m of this.monsters) this.burst(m.x, m.y, `hsl(${m.hue} 70% 60%)`, 10);
     this.monsters = [];
@@ -570,6 +599,7 @@ export class Game {
     const y = h.y + Math.sin(angle) * 12;
     const powers = owner === 'me' ? { pierce: this.abilities.pierce, explode: this.abilities.explode ?? undefined } : {};
     const d: Dart = { x, y, px: x, py: y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, owner, angle, dropped: 0, ...powers };
+    if (owner === 'me') this.tally.thrown++;
     // The dart appears at the hand, an arm's length out. Sweep that first stretch
     // from the shoulder along this dart's own direction (fan darts each have
     // their own), so a monster within the arm's swing (they stop right next to
@@ -605,6 +635,11 @@ export class Game {
    * when the dart flies on: a piercing dart that just killed its target.
    */
   private strike(m: Monster, d: Dart, x: number, y: number): boolean {
+    if (d.owner === 'me' && !d.hit) {
+      d.hit = true;
+      this.tally.hits++;
+      this.tally.bestStreak = Math.max(this.tally.bestStreak, ++this.streak);
+    }
     this.hitMonster(m, d, x, y);
     if (d.explode) this.explode(x, y, d); // can finish off m too
     if (m.hp <= 0 && d.pierce) {
@@ -842,13 +877,17 @@ export class Game {
       if (!this.sweep(d, d, () => d)) continue;
 
       const edge = exitedEdge(d.x, d.y, this.W);
+      if (edge && !d.hit && d.owner === 'me') this.streak = 0; // a miss
       if (edge) {
         const p = this.partner;
         if (p && edge === p.edge) p.send({ t: 'dart', d: toWire(edge, d.x, d.y, d.vx, d.vy, this.W) });
         continue;
       }
 
-      if (Math.hypot(d.vx, d.vy) < DART.stopSpeed) d.dropped = 0.9;
+      if (Math.hypot(d.vx, d.vy) < DART.stopSpeed) {
+        d.dropped = 0.9;
+        if (!d.hit && d.owner === 'me') this.streak = 0; // a miss
+      }
       keep.push(d);
     }
     this.darts = keep;
@@ -869,6 +908,7 @@ export class Game {
     const pts = Math.round(KIND_STATS[m.kind].points * (1 + (this.wave - 1) * 0.15));
     if (d.owner === 'me') {
       this.waveKills++;
+      this.tally.kills++;
       this.addScore(pts);
       this.texts.push({ x: m.x, y: bodyY(m), text: `+${pts}`, life: 0.9, color: '#fde68a' });
     } else {

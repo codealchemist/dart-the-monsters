@@ -4,11 +4,13 @@ import { sfx } from './game/audio.ts';
 import { Game, type Partner } from './game/Game.ts';
 import { linkedEdge, type LinkConfig, type NetMsg } from './net/link.ts';
 import { hostRoom, joinRoom, parseRoom, type Connection, type HostSession } from './net/peer.ts';
-import { isSkinUnlocked, unlockWave } from './game/progress.ts';
+import { bestWaveCleared, isSkinUnlocked, unlockWave } from './game/progress.ts';
+import { accuracy, getStats } from './game/stats.ts';
 import { buy, formatCoins, formatNumber, getCoins, getTiers, nextPrice, upgradeById, UPGRADES } from './game/upgrades.ts';
 import { getSkinId, setSkinId, SKINS } from './game/skins/index.ts';
 import { setupPwa } from './pwa.ts';
 import { DEATH_DELAY } from './game/constants.ts';
+import { PAID_GAMES, paidGamesLeft } from './game/daily.ts';
 import { flushPendingScore, fetchHall, submitScore } from './net/scores.ts';
 import { getBest, getPlayerName, setPlayerName } from './storage.ts';
 import { randomPlayerName } from '../shared/names.ts';
@@ -19,7 +21,7 @@ import { version } from '../package.json';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const screens = ['menu', 'name', 'hall', 'shop', 'host', 'join', 'over'] as const;
+const screens = ['menu', 'name', 'hall', 'shop', 'stats', 'host', 'join', 'over'] as const;
 type Screen = (typeof screens)[number];
 
 const overlay = $('overlay');
@@ -107,6 +109,7 @@ function show(screen: Screen | null, animate = false) {
   if (screen === 'menu') {
     $('menu-best').textContent = String(getBest());
     $('menu-coins').textContent = formatCoins(getCoins());
+    renderDaily($('menu-daily'));
     renderSkinPicker();
   }
 }
@@ -376,12 +379,23 @@ function coinPill(amount: string, big = false) {
   return pill;
 }
 
+const games = (n: number) => `${n} ${n === 1 ? 'game' : 'games'}`;
+
+/** Shows in `el` how many of today's paid games are left, once one is used (it resets at midnight). */
+function renderDaily(el: HTMLElement) {
+  const left = paidGamesLeft();
+  el.classList.toggle('hidden', left >= PAID_GAMES);
+  el.classList.toggle('spent', left <= 0);
+  el.textContent = left <= 0 ? 'No more paid games today: come back tomorrow for dart coins!' : `Dart coins today: ${games(left)} left that pay.`;
+}
+
 /** Game over: what this game earned and what's in the bank. */
 function renderOverCoins() {
+  renderDaily($('over-daily'));
+  if (game.paid === false) $('over-daily').classList.add('hidden'); // the line below says it already
   const earned = game.coinsEarned;
-  $('over-coins').replaceChildren(
-    ...(earned ? ['Earned ', coinPill(`+${formatCoins(earned)}`), ' · bank ', coinPill(formatCoins(getCoins()))] : ['Clear a wave to earn dart coins.']),
-  );
+  const none = game.paid === false ? `No dart coins this game: only ${games(PAID_GAMES)} a day pay. Come back tomorrow!` : 'Clear a wave to earn dart coins.';
+  $('over-coins').replaceChildren(...(earned ? ['Earned ', coinPill(`+${formatCoins(earned)}`), ' · bank ', coinPill(formatCoins(getCoins()))] : [none]));
 }
 
 function coinIcon() {
@@ -467,9 +481,54 @@ let shopReturn: 'menu' | 'over' = 'menu';
 function openShop(from: 'menu' | 'over') {
   shopReturn = from;
   renderShop();
+  renderDaily($('shop-daily'));
   show('shop');
 }
 $('btn-shop').onclick = () => openShop('menu');
+
+// ------------------------------------------------------------------ stats
+
+/** Big numbers stay readable: 12,345 in full, 1.2M past 100,000. */
+const pretty = (n: number) => (n < 100_000 ? formatNumber(n) : formatCoins(n));
+
+function renderStats() {
+  const s = getStats();
+  const tile = (label: string, value: string, extra: { note?: string; cls?: string } = {}) => {
+    const div = document.createElement('div');
+    if (extra.cls) div.className = extra.cls;
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = value;
+    if (extra.note) {
+      const small = document.createElement('small');
+      small.textContent = extra.note;
+      dd.append(small);
+    }
+    div.append(dt, dd);
+    return div;
+  };
+  const pct = Math.round(accuracy(s) * 100);
+  $('stats-list').replaceChildren(
+    tile('Highest wave', formatNumber(Math.max(s.bestWave, bestWaveCleared())), { cls: 'gold' }),
+    tile('Best score', pretty(getBest()), { cls: 'gold' }),
+    tile('Most kills in a game', pretty(s.mostKills)),
+    tile('Monsters killed', pretty(s.kills)),
+    tile('Darts thrown', pretty(s.thrown)),
+    tile('Accuracy', s.thrown ? `${pct}%` : '–', { note: s.thrown ? `${pretty(s.hits)} hits` : undefined }),
+    tile('Best hit streak', pretty(s.bestStreak), { note: 'darts in a row' }),
+    tile('Games played', pretty(s.games)),
+    tile('Dart coins earned', formatCoins(s.coins), { cls: 'wide gold' }),
+  );
+  const left = paidGamesLeft();
+  $('stats-today').textContent = `Today: ${PAID_GAMES - left} of ${PAID_GAMES} paid games played. ${
+    left ? `${games(left)} left that pay dart coins.` : 'Come back tomorrow for more dart coins!'
+  }`;
+}
+$('btn-stats').onclick = () => {
+  renderStats();
+  show('stats');
+};
 $('btn-over-shop').onclick = () => openShop('over');
 $('btn-over-hall').onclick = () => {
   game.stop();
