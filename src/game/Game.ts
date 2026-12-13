@@ -62,6 +62,8 @@ export class Game {
 
   state: GameState = 'idle';
   paused = false;
+  /** game time the player died; the renderer draws the death screen from it */
+  diedAt: number | null = null;
   time = 0;
 
   wave = 0;
@@ -263,6 +265,7 @@ export class Game {
     this.waveScore = 0;
     this.waveKills = 0;
     this.report = null;
+    this.diedAt = null;
     this.state = 'idle';
     this.queueWave(1, 'Get ready!');
     this.sendStats();
@@ -270,6 +273,7 @@ export class Game {
 
   stop() {
     this.state = 'idle';
+    this.diedAt = null;
     this.paused = false;
     this.queuedThrow = null;
     this.partner = null;
@@ -421,6 +425,7 @@ export class Game {
 
   private gameOver() {
     this.state = 'over';
+    this.diedAt = this.time;
     this.multiArmed = false;
     for (const m of this.monsters) this.burst(m.x, m.y, `hsl(${m.hue} 70% 60%)`, 10);
     this.monsters = [];

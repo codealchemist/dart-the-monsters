@@ -34,6 +34,14 @@ canvas#game {
   overflow-y: auto;
   padding: calc(var(--sat) + 16px) 16px calc(var(--sab) + 16px);
 }
+/* the game-over menu after the death screen: the backdrop fades in, the screen rises */
+#overlay.enter { animation: overlay-in 0.6s ease-out both; }
+#overlay.enter > .screen:not(.hidden) { animation: screen-in 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.15) 0.1s both; }
+@keyframes overlay-in { from { opacity: 0; backdrop-filter: blur(0); } }
+@keyframes screen-in { from { opacity: 0; transform: translateY(40px) scale(0.94); } }
+@media (prefers-reduced-motion: reduce) {
+  #overlay.enter, #overlay.enter > .screen:not(.hidden) { animation-duration: 0.01s; }
+}
 .screen {
   /* auto margins centre the screen when it fits, and keep its top reachable
      by scrolling when it doesn't (align-items: center would cut it off) */

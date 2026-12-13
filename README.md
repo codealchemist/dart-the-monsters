@@ -13,7 +13,9 @@ misty top of the screen toward you; swipe to throw darts at them.
   full charge (1 second) just past the top; a solid line shows where the dart will
   stop. `P` or `Esc` pauses. The menu shows these controls only on devices with a mouse.
 - Monsters that reach the danger zone at the bottom **chew your health** (100% → 0%).
-  At 0% you lose a life (3 lives); a shockwave clears the attackers.
+  At 0% you lose a life (3 lives); a shockwave clears the attackers. Losing the
+  last one turns the field red with "The monsters killed you!" for 3 seconds
+  (`DEATH_DELAY`) before the game-over menu slides in.
 - **Heal** (left button / `H`) charges over 25s and restores 40%.
 - **Multi-dart** (right button / `M`) charges over 18s; arm it, and your next throw
   is a fan of 9 darts.

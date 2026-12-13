@@ -7,7 +7,7 @@ import { HOP } from './waves.ts';
 import { BLAST_LIFE, type Blast, type Monster } from './types.ts';
 import { formatNumber, type Badge } from './upgrades.ts';
 import { resultsDone, type WaveReport } from './report.ts';
-import { COIN_COUNT_TIME } from './constants.ts';
+import { COIN_COUNT_TIME, DEATH_DELAY } from './constants.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -67,6 +67,7 @@ export function render(g: Game) {
   const hudBottom = g.state !== 'idle' ? drawHud(ctx, g) : 0;
   if (g.banner) drawBanner(ctx, g);
   if (g.report) drawReport(ctx, g, g.report, hudBottom);
+  if (g.state === 'over' && g.diedAt !== null) drawDeath(ctx, g, g.time - g.diedAt);
   if (g.paused) {
     ctx.fillStyle = PANEL;
     ctx.fillRect(0, 0, g.W, g.H);
@@ -74,6 +75,27 @@ export function render(g: Game) {
     text(ctx, 'Paused', g.W / 2, g.H / 2 - 20, 56, '#fff');
     text(ctx, 'Tap to resume', g.W / 2, g.H / 2 + 30, 24, '#c4b5fd');
   }
+}
+
+/** The player died: the field turns half red, then the message pops in and pulses. */
+function drawDeath(ctx: Ctx, g: Game, age: number) {
+  ctx.fillStyle = `rgba(185, 28, 28, ${0.5 * Math.min(1, age / 0.6)})`;
+  ctx.fillRect(0, 0, g.W, g.H);
+  const t = age - 0.35; // the message follows the red in
+  if (t <= 0) return;
+  const msg = 'The monsters killed you!';
+  ctx.save();
+  // fades out as the game-over menu comes in over it
+  ctx.globalAlpha = Math.max(0, Math.min(fadeIn(t), 1 - (age - DEATH_DELAY) / 0.3));
+  ctx.translate(g.W / 2, g.H * 0.42);
+  // one line at 52, smaller on a narrow phone (room for the pop and the pulse)
+  ctx.font = font(52, 800);
+  const fit = Math.min(1, (g.W - 48) / 1.08 / ctx.measureText(msg).width);
+  const s = fit * pop(t) * (1 + Math.sin(t * 5) * 0.02 * Math.min(1, t));
+  ctx.scale(s, s);
+  ctx.textAlign = 'center';
+  text(ctx, msg, 0, 0, 52, '#fff');
+  ctx.restore();
 }
 
 /** the dark see-through fill behind overlays (pause, badges, results) */

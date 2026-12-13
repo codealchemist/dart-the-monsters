@@ -8,6 +8,7 @@ import { isSkinUnlocked, unlockWave } from './game/progress.ts';
 import { buy, formatCoins, formatNumber, getCoins, getTiers, nextPrice, upgradeById, UPGRADES } from './game/upgrades.ts';
 import { getSkinId, setSkinId, SKINS } from './game/skins/index.ts';
 import { setupPwa } from './pwa.ts';
+import { DEATH_DELAY } from './game/constants.ts';
 import { flushPendingScore, fetchHall, submitScore } from './net/scores.ts';
 import { getBest, getPlayerName, setPlayerName } from './storage.ts';
 import { randomPlayerName } from '../shared/names.ts';
@@ -46,8 +47,12 @@ const game = new Game($<HTMLCanvasElement>('game'), {
     $('over-high').classList.toggle('hidden', !newHigh);
     renderOverCoins();
     updateOverButtons();
-    show('over');
     void reportSoloScore(score, game.wave);
+    // the death screen plays first (drawn on the canvas), then the menu slides in
+    overTimer = window.setTimeout(() => {
+      overTimer = 0;
+      if (game.state === 'over') show('over', true);
+    }, DEATH_DELAY * 1000);
   },
   onAllOver() {
     updateOverButtons();
@@ -85,9 +90,20 @@ const game = new Game($<HTMLCanvasElement>('game'), {
   },
 });
 
-function show(screen: Screen | null) {
+/** the game-over menu waiting for the death screen to finish */
+let overTimer = 0;
+
+/** Shows one screen (null: none). `animate` fades the overlay in and slides the screen up. */
+function show(screen: Screen | null, animate = false) {
+  clearTimeout(overTimer); // whatever shows now wins over a pending game-over menu
+  overTimer = 0;
   for (const s of screens) $(`screen-${s}`).classList.toggle('hidden', s !== screen);
   overlay.classList.toggle('hidden', screen === null);
+  overlay.classList.remove('enter');
+  if (animate && screen) {
+    void overlay.offsetWidth; // restart the animation
+    overlay.classList.add('enter');
+  }
   if (screen === 'menu') {
     $('menu-best').textContent = String(getBest());
     $('menu-coins').textContent = formatCoins(getCoins());
