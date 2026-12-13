@@ -2,7 +2,6 @@ import { sfx } from './audio.ts';
 import { getBest, submitScore } from '../storage.ts';
 import { exitedEdge, fromWire, toWire, type Edge, type LinkConfig, type NetMsg, type Role } from '../net/link.ts';
 import {
-  abilitiesFor,
   ATTACK_Y,
   chargedSpeed,
   DART,
@@ -17,10 +16,11 @@ import {
 import { MouseKeyInput, SwipeInput, type Throw } from './input.ts';
 import { ARM, armExtend, armTarget, skinHand, skinShoulder, stepArm } from './skins/draw.ts';
 import { getSkinId, LoadedSkin, skinById } from './skins/index.ts';
-import { findHit } from './hit.ts';
+import { findHit, persp } from './hit.ts';
 import { abilitiesUpgraded, recordWaveCleared } from './progress.ts';
+import { activeBadges, addCoins, coinsForWave, getTiers, playerStats, type Badge, type Tiers } from './upgrades.ts';
 import { render } from './render.ts';
-import type { Dart, DartOwner, FloatText, Monster, Particle } from './types.ts';
+import type { Blast, Dart, DartOwner, FloatText, Monster, Particle } from './types.ts';
 import { KIND_STATS, pickKind, spawnTimes, waveConfig, type WaveConfig } from './waves.ts';
 
 export interface Partner {
@@ -82,8 +82,21 @@ export class Game {
   invuln = 0;
   healCharge = 0;
   multiCharge = 0;
-  /** heal and multi-dart values: upgraded for good once UPGRADE_WAVE was cleared */
-  abilities = abilitiesFor(abilitiesUpgraded());
+  slowCharge = 0;
+  /** seconds of slow time left; monsters move at (1 - factor) speed meanwhile */
+  slowLeft = 0;
+  /** shop tiers and the wave-8 enhancement, read when a game starts */
+  tiers: Tiers = getTiers();
+  enhanced = abilitiesUpgraded();
+  /** ability values and dart powers that follow from them */
+  abilities = playerStats(this.enhanced, this.tiers);
+  /** what's active, for the HUD */
+  badges: Badge[] = activeBadges(this.enhanced, this.tiers, this.abilities);
+  /** game time the abilities were enhanced (wave 8), for the 2s glow */
+  enhancedAt = -Infinity;
+  /** dart coins earned this game */
+  coinsEarned = 0;
+  blasts: Blast[] = [];
   multiArmed = false;
   hurtFlash = 0;
   shake = 0;
@@ -140,6 +153,7 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       if (e.key === 'h' || e.key === 'H') this.useHeal();
       else if (e.key === 'm' || e.key === 'M') this.toggleMulti();
+      else if (e.key === 't' || e.key === 'T') this.useSlow();
       else if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && !this.partner) this.paused = !this.paused;
     });
     canvas.addEventListener('pointerdown', () => {
@@ -220,7 +234,14 @@ export class Game {
     this.invuln = 0;
     this.healCharge = 0;
     this.multiCharge = 0;
-    this.abilities = abilitiesFor(abilitiesUpgraded());
+    this.slowCharge = 0;
+    this.slowLeft = 0;
+    this.coinsEarned = 0;
+    this.blasts = [];
+    this.enhancedAt = -Infinity;
+    this.tiers = getTiers();
+    this.enhanced = abilitiesUpgraded();
+    this.refreshStats();
     this.multiArmed = false;
     this.paused = false;
     this.wave = 0;
@@ -263,6 +284,10 @@ export class Game {
     this.addScore(bonus);
     // below the wave banner (title, details, countdown end around 0.51)
     this.texts.push({ x: this.W / 2, y: this.H * 0.58, text: `Wave clear +${bonus}`, life: 1.6, color: '#fde68a' });
+    const coins = coinsForWave(this.wave);
+    addCoins(coins);
+    this.coinsEarned += coins;
+    this.texts.push({ x: this.W / 2, y: this.H * 0.62, text: `+${coins} dart coin${coins === 1 ? '' : 's'}`, life: 1.8, color: '#facc15', rise: 30 });
     const news = this.recordProgress();
     if (!this.partner) {
       this.queueWave(this.wave + 1, news ?? undefined);
@@ -283,15 +308,22 @@ export class Game {
     const { skins, upgraded } = recordWaveCleared(this.wave);
     const news: { title: string; detail: string }[] = [];
     if (upgraded) {
-      this.abilities = abilitiesFor(true);
+      this.enhanced = true;
+      this.enhancedAt = this.time;
+      this.refreshStats();
       const { heal, multi } = this.abilities;
-      news.push({ title: 'Abilities upgraded!', detail: `Heal +${heal.amount}% · ${multi.count}-dart fan` });
+      news.push({ title: 'Abilities upgraded!', detail: `Heal ${heal.amount}% · ${multi.count} darts · 10% faster` });
     }
     for (const id of skins) news.push({ title: `${skinById(id).name} unlocked!`, detail: 'Pick it on the menu' });
     if (!news.length) return null;
     sfx.multi();
-    news.forEach((n, i) => this.texts.push({ x: this.W / 2, y: this.H * (0.61 + 0.05 * i), text: n.title, life: 3.5, color: '#86efac', rise: 8 }));
+    news.forEach((n, i) => this.texts.push({ x: this.W / 2, y: this.H * (0.66 + 0.05 * i), text: n.title, life: 3.5, color: '#86efac', rise: 8 }));
     return news.map((n) => n.detail).join(' · ');
+  }
+
+  private refreshStats() {
+    this.abilities = playerStats(this.enhanced, this.tiers);
+    this.badges = activeBadges(this.enhanced, this.tiers, this.abilities);
   }
 
   /** Host decides when the next wave starts: once both players cleared (or are out). */
@@ -390,6 +422,21 @@ export class Game {
     this.sendStats();
   }
 
+  /** Slow time (bought in the shop): monsters move slower for a few seconds. */
+  useSlow() {
+    const slow = this.abilities.slow;
+    if (!slow || this.state !== 'playing' || this.slowCharge < 1 || this.paused || this.slowLeft > 0) return;
+    this.slowCharge = 0;
+    this.slowLeft = slow.duration;
+    this.texts.push({ x: this.playerX, y: this.playerY - 80, text: `Slow ${slow.factor * 100}%`, life: 1.2, color: '#c4b5fd' });
+    sfx.slow();
+  }
+
+  /** 1 normally; slower while slow time is on. Applies to monsters, spawns and their attacks. */
+  get timeScale() {
+    return this.slowLeft > 0 && this.abilities.slow ? 1 - this.abilities.slow.factor : 1;
+  }
+
   toggleMulti() {
     if (!this.active || this.multiCharge < 1 || this.paused) return;
     this.multiArmed = !this.multiArmed;
@@ -432,7 +479,8 @@ export class Game {
     const h = this.hand(this.throwAngle, 1.18);
     const x = h.x + Math.cos(angle) * 12;
     const y = h.y + Math.sin(angle) * 12;
-    const d: Dart = { x, y, px: x, py: y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, owner, angle, dropped: 0 };
+    const powers = owner === 'me' ? { pierce: this.abilities.pierce, explode: this.abilities.explode } : {};
+    const d: Dart = { x, y, px: x, py: y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, owner, angle, dropped: 0, ...powers };
     // The dart appears at the hand, an arm's length out. Sweep that first stretch
     // from the shoulder along this dart's own direction (fan darts each have
     // their own), so a monster within the arm's swing (they stop right next to
@@ -441,15 +489,43 @@ export class Game {
     const reach = Math.hypot(x - s.x, y - s.y);
     const ex = s.x + Math.cos(angle) * reach;
     const ey = s.y + Math.sin(angle) * reach;
-    const hit = findHit(this.monsters, { px: s.x, py: s.y, x: ex, y: ey });
-    if (!hit) {
-      this.darts.push(d);
-      return;
-    }
-    // spark where the dart meets the monster, not out at the hand
     const len2 = reach * reach || 1;
-    const t = Math.min(1, Math.max(0, ((hit.x - s.x) * (ex - s.x) + (hit.y - s.y) * (ey - s.y)) / len2));
-    this.hitMonster(hit, { ...d, x: s.x + (ex - s.x) * t, y: s.y + (ey - s.y) * t });
+    // a piercing dart goes on testing the same stretch: the monster it killed is gone
+    for (let hit = findHit(this.monsters, { px: s.x, py: s.y, x: ex, y: ey }); hit; hit = findHit(this.monsters, { px: s.x, py: s.y, x: ex, y: ey })) {
+      // the hit lands where the dart meets the monster, not out at the hand
+      const t = Math.min(1, Math.max(0, ((hit.x - s.x) * (ex - s.x) + (hit.y - s.y) * (ey - s.y)) / len2));
+      if (!this.strike(hit, d, s.x + (ex - s.x) * t, s.y + (ey - s.y) * t)) return;
+    }
+    this.darts.push(d);
+  }
+
+  /**
+   * Dart `d` hits `m` at (x, y): damage, then the dart's powers. Returns true
+   * when the dart flies on: a piercing dart that just killed its target.
+   */
+  private strike(m: Monster, d: Dart, x: number, y: number): boolean {
+    this.hitMonster(m, d, x, y);
+    if (d.explode) this.explode(x, y, d); // can finish off m too
+    if (!this.monsters.includes(m) && d.pierce) {
+      d.pierce--;
+      return true;
+    }
+    return false;
+  }
+
+  /** Exploding darts: everything in the inner radius dies, the outer ring takes 1 damage. */
+  private explode(x: number, y: number, d: Dart) {
+    const { kill, damage } = d.explode!;
+    this.blasts.push({ x, y, kill, damage, life: 0.4 });
+    this.burst(x, y, '#fb923c', 22, 320);
+    this.shake = Math.max(this.shake, 6);
+    sfx.boom();
+    for (const m of [...this.monsters]) {
+      if (m.y < -m.radius || !this.monsters.includes(m)) continue;
+      const gap = Math.hypot(m.x - x, m.y - y) - m.radius * persp(m.y);
+      if (gap <= kill) this.hitMonster(m, d, m.x, m.y, m.hp);
+      else if (gap <= damage) this.hitMonster(m, d, m.x, m.y, 1);
+    }
   }
 
   // ---------------------------------------------------------------- simulation
@@ -484,7 +560,11 @@ export class Game {
     if (this.active) {
       this.healCharge = Math.min(1, this.healCharge + dt / this.abilities.heal.chargeTime);
       this.multiCharge = Math.min(1, this.multiCharge + dt / this.abilities.multi.chargeTime);
+      const slow = this.abilities.slow;
+      if (slow && this.slowLeft <= 0) this.slowCharge = Math.min(1, this.slowCharge + dt / slow.chargeTime);
     }
+    const ts = this.timeScale; // before counting down, so the last frame is still slowed
+    this.slowLeft = Math.max(0, this.slowLeft - dt);
 
     if (this.state === 'intermission') {
       this.intermissionLeft -= dt;
@@ -492,14 +572,15 @@ export class Game {
     }
 
     if (this.state === 'playing') {
-      this.waveTime += dt;
+      this.waveTime += dt * ts;
       while (this.spawnQueue.length && this.spawnQueue[0] <= this.waveTime) {
         this.spawnQueue.shift();
         this.spawnMonster();
       }
     }
 
-    this.updateMonsters(dt);
+    for (const m of this.monsters) m.hitFlash = Math.max(0, m.hitFlash - dt); // real time, not slowed
+    this.updateMonsters(dt * ts);
     this.updateDarts(dt);
     this.updateEffects(dt);
 
@@ -553,7 +634,6 @@ export class Game {
   private updateMonsters(dt: number) {
     let attackers = 0;
     for (const m of this.monsters) {
-      m.hitFlash = Math.max(0, m.hitFlash - dt);
       if (!m.attacking) {
         const prog = Math.min(1, Math.max(0, m.y / ATTACK_Y));
         m.y += m.speed * (0.7 + 0.6 * prog) * dt;
@@ -617,11 +697,15 @@ export class Game {
       d.vy *= k;
       d.angle = Math.atan2(d.vy, d.vx);
 
-      const hit = findHit(this.monsters, d);
-      if (hit) {
-        this.hitMonster(hit, d);
-        continue;
+      // a piercing dart goes on testing this frame's stretch: the monster it killed is gone
+      let stopped = false;
+      for (let hit = findHit(this.monsters, d); hit; hit = findHit(this.monsters, d)) {
+        if (!this.strike(hit, d, d.x, d.y)) {
+          stopped = true;
+          break;
+        }
       }
+      if (stopped) continue;
 
       const edge = exitedEdge(d.x, d.y, this.W);
       if (edge) {
@@ -636,13 +720,14 @@ export class Game {
     this.darts = keep;
   }
 
-  private hitMonster(m: Monster, d: Dart) {
-    m.hp--;
+  /** Damages `m` (spark at x, y); returns true if it died. */
+  private hitMonster(m: Monster, d: Dart, x = d.x, y = d.y, damage = 1): boolean {
+    m.hp -= damage;
     m.hitFlash = 0.12;
-    this.burst(d.x, d.y, '#fff', 5, 120);
+    this.burst(x, y, '#fff', 5, 120);
     if (m.hp > 0) {
       sfx.hit();
-      return;
+      return false;
     }
     sfx.kill();
     this.monsters = this.monsters.filter((o) => o !== m);
@@ -655,6 +740,7 @@ export class Game {
       this.partner?.send({ t: 'credit', pts });
       this.texts.push({ x: m.x, y: m.y, text: `+${pts}`, life: 0.9, color: '#7dd3fc' });
     }
+    return true;
   }
 
   private addScore(pts: number) {
@@ -664,6 +750,8 @@ export class Game {
   }
 
   private updateEffects(dt: number) {
+    for (const b of this.blasts) b.life -= dt;
+    this.blasts = this.blasts.filter((b) => b.life > 0);
     for (const p of this.particles) {
       p.life -= dt;
       p.x += p.vx * dt;

@@ -149,6 +149,7 @@ input {
 .pic i.flip { transform: rotate(180deg); }
 
 #abilities {
+  align-items: flex-end;
   position: fixed;
   left: 0;
   right: 0;
@@ -186,6 +187,68 @@ input {
 .ability.armed { background: var(--c); }
 .ability.armed .icon { color: #1c1004; }
 @keyframes ready { to { box-shadow: 0 0 4px var(--c); } }
+svg.icon { width: 30px; height: 30px; fill: none; stroke: var(--c); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ability.armed svg.icon { stroke: #1c1004; }
+.ability-stack { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+#btn-slow { width: 58px; height: 58px; }
+
+/* enhanced abilities (wave 8): a thicker ring for good... */
+.ability.enhanced .ring {
+  -webkit-mask: radial-gradient(circle, transparent 52%, #000 54%);
+  mask: radial-gradient(circle, transparent 52%, #000 54%);
+}
+/* ...and a 2s glow the moment it happens */
+.ability.glow { animation: enhance-glow 2s ease-out; }
+@keyframes enhance-glow {
+  0% { box-shadow: 0 0 0 0 var(--c); transform: scale(1); }
+  15% { box-shadow: 0 0 34px 12px var(--c); transform: scale(1.18); }
+  50% { box-shadow: 0 0 26px 8px var(--c); transform: scale(1.06); }
+  100% { box-shadow: 0 0 0 0 transparent; transform: scale(1); }
+}
+
+/* dart coin: a gold coin with a dart on it */
+.coin {
+  display: inline-block;
+  width: 1.05em;
+  height: 1.05em;
+  margin: 0 0.18em 0 0.1em;
+  vertical-align: -0.17em;
+  border-radius: 50%;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 18 16 8M13 7.5h3.5V11M6 18l-1 1M8 14.5l-2.5-.5M9.5 16l.5 2.5' fill='none' stroke='%2378350f' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E") center / 72% no-repeat,
+    radial-gradient(circle at 35% 30%, #fef08a, #facc15 45%, #ca8a04);
+  box-shadow: inset 0 0 0 1.5px #a16207;
+}
+.sep { color: #8b7fb8; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+button.shop-btn { border-color: rgba(250, 204, 21, 0.55); color: #fde68a; }
+.coins-earned { color: #fde68a; font-weight: 700; }
+.wallet { font-size: 22px; font-weight: 800; color: #fde68a; }
+
+.shop { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.shop li {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-left: 4px solid var(--c);
+  background: rgba(0, 0, 0, 0.22);
+}
+.shop li.owned { background: color-mix(in srgb, var(--c) 10%, rgba(0, 0, 0, 0.22)); }
+.shop-icon { width: 36px; height: 36px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.shop-body { min-width: 0; }
+.shop-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.shop-name b { color: var(--c); font-size: 16px; }
+.pips { display: inline-flex; gap: 3px; }
+.pips i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--c); }
+.pips i.on { background: var(--c); }
+.shop-desc { color: #ddd6fe; font-size: 13px; line-height: 1.35; margin-top: 3px; }
+button.buy { grid-column: 2; justify-self: end; font-size: 14px; padding: 8px 14px; border-radius: 12px; white-space: nowrap; border-color: var(--c); }
+.shop-icon { grid-row: span 2; align-self: start; margin-top: 2px; }
+button.buy:disabled { border-color: rgba(255, 255, 255, 0.15); }
 
 #toast {
   position: fixed;

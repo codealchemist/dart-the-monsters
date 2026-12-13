@@ -40,9 +40,16 @@
     <canvas id="game"></canvas>
 
     <div id="abilities" class="hidden">
-      <button id="btn-heal" class="ability" style="--c:#4ade80" aria-label="Heal">
-        <span class="ring"></span><span class="icon">✚</span><span class="key">H</span>
-      </button>
+      <div class="ability-stack">
+        <button id="btn-slow" class="ability hidden" style="--c:#a78bfa" aria-label="Slow time">
+          <span class="ring"></span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12M6 21h12M7 3c0 6 10 5 10 9s-10 3-10 9M17 3c0 6-10 5-10 9s10 3 10 9" /></svg>
+          <span class="key">T</span>
+        </button>
+        <button id="btn-heal" class="ability" style="--c:#4ade80" aria-label="Heal">
+          <span class="ring"></span><span class="icon">✚</span><span class="key">H</span>
+        </button>
+      </div>
       <button id="btn-multi" class="ability" style="--c:#fbbf24" aria-label="Multi dart">
         <span class="ring"></span><span class="icon">✶</span><span class="key">M</span>
       </button>
@@ -51,16 +58,17 @@
     <div id="overlay">
       <section id="screen-menu" class="screen">
         <h1>Dart<br /><small>the</small> Monsters</h1>
-        <p class="best">Best: <b id="menu-best">0</b></p>
+        <p class="best">Best: <b id="menu-best">0</b> <span class="sep">·</span> <span class="coin" aria-hidden="true"></span><b id="menu-coins">0</b> <span class="sr-only">dart coins</span></p>
         <div id="skin-picker" class="skins" role="radiogroup" aria-label="Player skin"></div>
         <button id="btn-solo" class="primary">Play solo</button>
         <button id="btn-host">Host 2-player</button>
         <button id="btn-join-open">Join a game</button>
+        <button id="btn-shop" class="shop-btn">Shop <span class="coin" aria-hidden="true"></span><b id="shop-btn-coins">0</b></button>
         <button id="btn-hall">Hall of fame</button>
         <button id="btn-install" class="install hidden">Install app</button>
         <p id="ios-install" class="hint hidden">Install: tap <b>Share</b> then <b>Add to Home Screen</b>.</p>
         <p class="hint">Swipe to throw darts. Faster swipes fly farther.</p>
-        <p class="hint keyboard-hint">With a mouse: point to aim, hold <kbd>Space</kbd> to charge, release to throw. <kbd>H</kbd> heals, <kbd>M</kbd> arms multi-dart, <kbd>P</kbd> pauses.</p>
+        <p class="hint keyboard-hint">With a mouse: point to aim, hold <kbd>Space</kbd> to charge, release to throw. <kbd>H</kbd> heals, <kbd>M</kbd> arms multi-dart, <kbd>T</kbd> slows time (from the shop), <kbd>P</kbd> pauses.</p>
         <p id="app-version" class="version"></p>
       </section>
 
@@ -88,6 +96,18 @@
         <p class="prompt">The top 100 monster killers</p>
         <p id="hall-status" class="status"></p>
         <ol id="hall-list" class="hall"></ol>
+        </div>
+        <button class="back">Back</button>
+      </section>
+
+      <section id="screen-shop" class="screen hidden">
+        <h1>Dart<br /><small>the</small> Monsters</h1>
+        <div class="panel">
+          <h2>Shop</h2>
+          <p class="wallet"><span class="coin" aria-hidden="true"></span><b id="shop-coins">0</b> dart coins</p>
+          <p class="prompt">Earn coins by clearing waves: wave 5 pays 5. Upgrades are yours for good.</p>
+          <ul id="shop-list" class="shop"></ul>
+          <p id="shop-status" class="status" role="status"></p>
         </div>
         <button class="back">Back</button>
       </section>
@@ -140,6 +160,7 @@
         <p class="score">Score <b id="over-score">0</b></p>
         <p id="over-high" class="newhigh hidden">New high score!</p>
         <p class="best">Best: <b id="over-best">0</b></p>
+        <p id="over-coins" class="coins-earned"></p>
         <p id="over-partner" class="hint"></p>
         <p id="over-hall" class="status"></p>
         <button id="btn-again" class="primary">Play again</button>

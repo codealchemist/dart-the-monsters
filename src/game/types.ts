@@ -33,6 +33,19 @@ export interface Dart {
   angle: number;
   /** >0 once the dart has dropped; counts down while it fades */
   dropped: number;
+  /** piercing: monsters it can still fly through after a kill */
+  pierce?: number;
+  /** exploding darts: blast radii, set when the upgrade is owned */
+  explode?: { kill: number; damage: number } | null;
+}
+
+/** an exploding dart's shockwave, drawn as an expanding ring */
+export interface Blast {
+  x: number;
+  y: number;
+  kill: number;
+  damage: number;
+  life: number;
 }
 
 export interface Particle {

@@ -3,7 +3,8 @@ import { drawDart } from './draw-dart.ts';
 import { bodyBreathe, bodyLean, drawSkin } from './skins/draw.ts';
 import type { Game } from './Game.ts';
 import { persp } from './hit.ts';
-import type { Monster } from './types.ts';
+import type { Blast, Monster } from './types.ts';
+import type { Badge } from './upgrades.ts';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -30,6 +31,7 @@ export function render(g: Game) {
 
   if (g.state !== 'over' && g.state !== 'idle') drawPlayer(ctx, g);
   for (const d of g.darts) drawDart(ctx, d);
+  for (const b of g.blasts) drawBlast(ctx, b);
 
   for (const p of g.particles) {
     ctx.globalAlpha = Math.max(0, p.life / p.max);
@@ -47,6 +49,8 @@ export function render(g: Game) {
     text(ctx, t.text, t.x, t.y, 26, t.color);
   }
   ctx.globalAlpha = 1;
+
+  if (g.slowLeft > 0) drawSlowTime(ctx, g);
 
   if (g.hurtFlash > 0) {
     const grd = ctx.createLinearGradient(0, g.H, 0, g.H - 400);
@@ -382,11 +386,14 @@ function drawHud(ctx: Ctx, g: Game) {
   }
   text(ctx, `${Math.ceil(Math.max(0, g.health))}%`, 26, by + 10, 14, '#fff', 700);
 
+  let below = by + 30;
   if (g.partner) {
     const p = g.partnerStats;
     const s = p.over ? 'P2  out' : `P2  ${'♥'.repeat(Math.max(0, p.lives))}  ${p.health}%  ·  ${p.score}`;
     text(ctx, s, 18, by + 40, 18, '#7dd3fc', 700);
+    below = by + 58;
   }
+  drawBadges(ctx, g, g.badges, 18, below);
 
   // score / wave / best
   ctx.textAlign = 'right';
@@ -415,3 +422,87 @@ function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: numb
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
 }
+
+/** Path2D per SVG icon, built once. */
+const iconPaths = new Map<string, Path2D>();
+function iconPath(d: string): Path2D {
+  let p = iconPaths.get(d);
+  if (!p) iconPaths.set(d, (p = new Path2D(d)));
+  return p;
+}
+
+/** Draws a 24×24 stroked SVG icon at (x, y), `size` units wide. */
+function drawIcon(ctx: Ctx, d: string, x: number, y: number, size: number, color: string) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size / 24, size / 24);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.4;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke(iconPath(d));
+  ctx.restore();
+}
+
+/** What's active this game: the wave-8 enhancement and every shop upgrade, one pill each. */
+function drawBadges(ctx: Ctx, g: Game, badges: Badge[], x0: number, y: number) {
+  if (!badges.length) return;
+  const h = 24;
+  const maxX = g.W * 0.62; // wrap before the score column
+  let x = x0;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = '700 13px system-ui, -apple-system, "Segoe UI", sans-serif';
+  for (const b of badges) {
+    const w = 8 + 16 + 4 + ctx.measureText(b.label).width + 8;
+    if (x + w > maxX && x > x0) {
+      x = x0;
+      y += h + 6;
+    }
+    ctx.fillStyle = 'rgba(10,5,25,0.6)';
+    roundRect(ctx, x, y, w, h, h / 2);
+    ctx.fill();
+    ctx.strokeStyle = b.color;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    drawIcon(ctx, b.icon, x + 7, y + 4, 16, b.color);
+    ctx.font = '700 13px system-ui, -apple-system, "Segoe UI", sans-serif';
+    ctx.fillStyle = b.color;
+    ctx.fillText(b.label, x + 28, y + h / 2 + 1);
+    x += w + 6;
+  }
+}
+
+/** Exploding dart: a fast ring out to the damage radius, with the kill zone filled. */
+function drawBlast(ctx: Ctx, b: Blast) {
+  const t = 1 - b.life / 0.4; // 0 → 1
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, 1 - t * t); // holds, then fades at the end
+  const core = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.kill);
+  core.addColorStop(0, `rgba(255,237,213,${0.9 * (1 - t)})`);
+  core.addColorStop(0.5, 'rgba(251,146,60,0.6)');
+  core.addColorStop(1, 'rgba(234,88,12,0.15)');
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, b.kill * Math.min(1, t * 2.5), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#fb923c';
+  ctx.lineWidth = 6 * (1 - t) + 2;
+  ctx.beginPath();
+  ctx.arc(b.x, b.y, b.kill + (b.damage - b.kill) * t, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Slow time: a violet tint with a soft vignette, fading out over the last second. */
+function drawSlowTime(ctx: Ctx, g: Game) {
+  const a = Math.min(1, g.slowLeft);
+  ctx.save();
+  const grd = ctx.createRadialGradient(g.W / 2, g.H / 2, g.H * 0.2, g.W / 2, g.H / 2, g.H * 0.75);
+  grd.addColorStop(0, `rgba(167,139,250,${0.06 * a})`);
+  grd.addColorStop(1, `rgba(109,40,217,${0.32 * a})`);
+  ctx.fillStyle = grd;
+  ctx.fillRect(0, 0, g.W, g.H);
+  ctx.restore();
+}
+

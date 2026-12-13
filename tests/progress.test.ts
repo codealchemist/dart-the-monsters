@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ABILITIES, abilitiesFor } from '../src/game/constants.ts';
+import { ABILITIES } from '../src/game/constants.ts';
+import { playerStats } from '../src/game/upgrades.ts';
 import { abilitiesUpgraded, bestWaveCleared, isSkinUnlocked, recordWaveCleared, UPGRADE_WAVE } from '../src/game/progress.ts';
 
 function memoryStorage(): Storage {
@@ -45,12 +46,14 @@ describe('progress', () => {
     expect(abilitiesUpgraded()).toBe(true);
   });
 
-  it('upgraded abilities heal more and fire 50% more darts', () => {
-    const up = abilitiesFor(true);
-    expect(abilitiesFor(false)).toBe(ABILITIES);
-    expect(up.heal.amount).toBeGreaterThan(ABILITIES.heal.amount);
-    expect(up.multi.count).toBeGreaterThanOrEqual(ABILITIES.multi.count * 1.5);
+  it('enhanced abilities heal more, fire 50% more darts and recharge 10% faster', () => {
+    const base = playerStats(false);
+    const up = playerStats(true);
+    expect(base.heal.amount).toBe(ABILITIES.heal.amount);
+    expect(base.multi.count).toBe(ABILITIES.multi.count);
+    expect(up.heal.amount).toBe(60);
     expect(up.multi.count).toBe(14);
-    expect(up.heal.chargeTime).toBe(ABILITIES.heal.chargeTime);
+    expect(up.heal.chargeTime).toBeCloseTo(ABILITIES.heal.chargeTime / 1.1);
+    expect(up.multi.chargeTime).toBeCloseTo(ABILITIES.multi.chargeTime / 1.1);
   });
 });

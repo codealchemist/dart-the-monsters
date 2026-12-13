@@ -13,11 +13,13 @@ export function drawDart(ctx: Ctx, d: Dart) {
   ctx.translate(d.x, d.y);
   ctx.rotate(d.angle);
 
-  if (d.dropped <= 0 && speed > 600) {
-    const trail = Math.min(140, speed * 0.05);
+  // powered darts: orange when exploding, cyan when piercing (colors match the shop and HUD)
+  const power = d.explode ? '249,115,22' : d.pierce ? '34,211,238' : null;
+  if (d.dropped <= 0 && (speed > 600 || (power && speed > 150))) {
+    const trail = Math.min(140, Math.max(power ? 40 : 0, speed * 0.05));
     const grd = ctx.createLinearGradient(-L - trail, 0, -L, 0);
-    grd.addColorStop(0, 'rgba(255,255,255,0)');
-    grd.addColorStop(1, 'rgba(255,255,255,0.35)');
+    grd.addColorStop(0, `rgba(${power ?? '255,255,255'},0)`);
+    grd.addColorStop(1, `rgba(${power ?? '255,255,255'},${power ? 0.75 : 0.35})`);
     ctx.strokeStyle = grd;
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -37,12 +39,17 @@ export function drawDart(ctx: Ctx, d: Dart) {
   ctx.fillStyle = '#57534e';
   ctx.fillRect(-L * 0.55, -2.5, L * 0.35, 5);
   // tip
-  ctx.fillStyle = '#e7e5e4';
+  ctx.fillStyle = power ? `rgb(${power})` : '#e7e5e4';
+  if (power && d.dropped <= 0) {
+    ctx.shadowColor = `rgb(${power})`;
+    ctx.shadowBlur = 8;
+  }
   ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(-8, -2.5);
-  ctx.lineTo(-8, 2.5);
+  ctx.moveTo(2, 0);
+  ctx.lineTo(-9, -3);
+  ctx.lineTo(-9, 3);
   ctx.fill();
+  ctx.shadowBlur = 0;
   // flights
   const flight = d.owner === 'me' ? '#ef4444' : '#38bdf8';
   ctx.fillStyle = flight;

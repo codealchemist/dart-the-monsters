@@ -1,0 +1,195 @@
+/**
+ * Dart coins and the shop's permanent upgrades, kept on this device.
+ *
+ * Coins are earned by clearing waves (wave n pays n coins) and spent in the
+ * shop on tiers of five upgrades. `playerStats` turns the wave-8 enhancement
+ * and the bought tiers into the numbers the game uses. Every tunable value
+ * lives here.
+ */
+import { ABILITIES } from './constants.ts';
+
+export type UpgradeId = 'regen' | 'multi' | 'pierce' | 'slow' | 'explode';
+export type Tiers = Record<UpgradeId, number>;
+
+export interface UpgradeDef {
+  id: UpgradeId;
+  name: string;
+  color: string;
+  /** SVG path data on a 24×24 grid, stroked; shared by the shop (DOM) and the HUD (canvas) */
+  icon: string;
+  /** price of each tier, in dart coins; its length is the number of tiers */
+  prices: readonly number[];
+  /** what a tier gives, e.g. "+20% heal recharge speed" */
+  describe(tier: number): string;
+}
+
+export const ICONS = {
+  regen: 'M12 20s-7-4.4-7-9.6A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.4C19 15.6 12 20 12 20zM12 11v5M9.5 13.5h5',
+  multi: 'M12 21 5 5M12 21V3M12 21l7-16',
+  pierce: 'M2 12h17M15 7l5 5-5 5M8 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
+  slow: 'M6 3h12M6 21h12M7 3c0 6 10 5 10 9s-10 3-10 9M17 3c0 6-10 5-10 9s10 3 10 9',
+  explode: 'M12 2l1.8 5.6L19 5l-2.6 5.2L22 12l-5.6 1.8L19 19l-5.2-2.6L12 22l-1.8-5.6L5 19l2.6-5.2L2 12l5.6-1.8L5 5l5.2 2.6z',
+  star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z',
+} as const;
+
+/** Slow time: lasts this long, recharges in this long once used. */
+export const SLOW = { duration: 5, chargeTime: 30, factors: [0.25, 0.5, 0.75] } as const;
+/** Exploding darts, by tier: monsters within `kill` die, those out to `damage` lose 1 HP (world units). */
+export const EXPLODE = [
+  { kill: 45, damage: 100 },
+  { kill: 60, damage: 125 },
+  { kill: 75, damage: 150 },
+] as const;
+
+export const UPGRADES: readonly UpgradeDef[] = [
+  {
+    id: 'regen',
+    name: 'Life regen',
+    color: '#4ade80',
+    icon: ICONS.regen,
+    prices: [20, 40, 80],
+    describe: (t) => `Heal recharges ${t * 10}% faster`,
+  },
+  {
+    id: 'multi',
+    name: 'Bigger fan',
+    color: '#fbbf24',
+    icon: ICONS.multi,
+    prices: [25, 50, 100],
+    describe: (t) => `+${t * 10}% darts in the multi-dart fan`,
+  },
+  {
+    id: 'pierce',
+    name: 'Piercing darts',
+    color: '#22d3ee',
+    icon: ICONS.pierce,
+    prices: [40, 80, 160],
+    describe: (t) => `After a kill, darts fly on through ${t} more monster${t === 1 ? '' : 's'}`,
+  },
+  {
+    id: 'slow',
+    name: 'Slow time',
+    color: '#a78bfa',
+    icon: ICONS.slow,
+    prices: [30, 60, 120],
+    describe: (t) => `New ability: monsters move ${SLOW.factors[t - 1] * 100}% slower for ${SLOW.duration}s`,
+  },
+  {
+    id: 'explode',
+    name: 'Exploding darts',
+    color: '#f97316',
+    icon: ICONS.explode,
+    prices: [60, 120, 240],
+    describe: (t) => `Hits explode: kill close by, 1 damage farther out (blast size ${t})`,
+  },
+];
+
+export const upgradeById = (id: UpgradeId) => UPGRADES.find((u) => u.id === id)!;
+export const NO_TIERS: Tiers = { regen: 0, multi: 0, pierce: 0, slow: 0, explode: 0 };
+
+/** Coins for clearing wave `n`. */
+export const coinsForWave = (n: number) => n;
+
+/** The wave-8 enhancement: heal restores more, the fan has 50% more darts, both recharge 10% faster. */
+export const ENHANCED = { healAmount: 60, multiCountFactor: 1.5, rechargeSpeed: 1.1 } as const;
+
+export interface PlayerStats {
+  heal: { chargeTime: number; amount: number };
+  multi: { chargeTime: number; count: number; spread: number };
+  /** null until bought */
+  slow: { chargeTime: number; duration: number; factor: number } | null;
+  /** extra monsters a dart flies through after a kill */
+  pierce: number;
+  explode: { kill: number; damage: number } | null;
+}
+
+export function playerStats(enhanced: boolean, tiers: Tiers = NO_TIERS): PlayerStats {
+  const recharge = enhanced ? ENHANCED.rechargeSpeed : 1;
+  const baseCount = enhanced ? Math.ceil(ABILITIES.multi.count * ENHANCED.multiCountFactor) : ABILITIES.multi.count;
+  const count = Math.round(baseCount * (1 + 0.1 * tiers.multi));
+  return {
+    heal: {
+      amount: enhanced ? ENHANCED.healAmount : ABILITIES.heal.amount,
+      chargeTime: ABILITIES.heal.chargeTime / (recharge * (1 + 0.1 * tiers.regen)),
+    },
+    multi: {
+      count,
+      chargeTime: ABILITIES.multi.chargeTime / recharge,
+      // a few degrees wider as the fan grows, so darts don't bunch up
+      spread: Math.min(1.35, ABILITIES.multi.spread * (1 + 0.025 * (count - ABILITIES.multi.count))),
+    },
+    slow: tiers.slow ? { chargeTime: SLOW.chargeTime, duration: SLOW.duration, factor: SLOW.factors[tiers.slow - 1] } : null,
+    pierce: tiers.pierce,
+    explode: tiers.explode ? EXPLODE[tiers.explode - 1] : null,
+  };
+}
+
+// ------------------------------------------------------------------ saved state
+
+const COINS_KEY = 'dart-the-monsters:coins';
+const TIERS_KEY = 'dart-the-monsters:upgrades';
+
+export function getCoins(): number {
+  const v = Number(localStorage.getItem(COINS_KEY));
+  return Number.isInteger(v) && v > 0 ? v : 0;
+}
+
+export function addCoins(n: number): number {
+  const total = getCoins() + Math.max(0, Math.floor(n));
+  localStorage.setItem(COINS_KEY, String(total));
+  return total;
+}
+
+export function getTiers(): Tiers {
+  let saved: Partial<Record<string, unknown>> = {};
+  try {
+    saved = JSON.parse(localStorage.getItem(TIERS_KEY) ?? '{}') ?? {};
+  } catch {
+    // corrupt: start over
+  }
+  const tiers = { ...NO_TIERS };
+  for (const u of UPGRADES) {
+    const t = saved[u.id];
+    if (typeof t === 'number' && Number.isInteger(t)) tiers[u.id] = Math.min(u.prices.length, Math.max(0, t));
+  }
+  return tiers;
+}
+
+/** Price of the next tier, or null when the upgrade is maxed. */
+export function nextPrice(id: UpgradeId, tiers = getTiers()): number | null {
+  return upgradeById(id).prices[tiers[id]] ?? null;
+}
+
+export type BuyResult = { ok: true; tier: number; coins: number } | { ok: false; error: string };
+
+export function buy(id: UpgradeId): BuyResult {
+  const tiers = getTiers();
+  const price = nextPrice(id, tiers);
+  if (price === null) return { ok: false, error: 'Already at the top tier.' };
+  const coins = getCoins();
+  if (coins < price) return { ok: false, error: `Needs ${price - coins} more dart coins.` };
+  tiers[id]++;
+  localStorage.setItem(TIERS_KEY, JSON.stringify(tiers));
+  localStorage.setItem(COINS_KEY, String(coins - price));
+  return { ok: true, tier: tiers[id], coins: coins - price };
+}
+
+// ------------------------------------------------------------------ in-game badges
+
+export interface Badge {
+  icon: string;
+  color: string;
+  label: string;
+}
+
+/** What's active this game, for the HUD: the wave-8 enhancement and every bought upgrade. */
+export function activeBadges(enhanced: boolean, tiers: Tiers, stats: PlayerStats): Badge[] {
+  const out: Badge[] = [];
+  if (enhanced) out.push({ icon: ICONS.star, color: '#fde68a', label: 'Enhanced' });
+  if (tiers.regen) out.push({ icon: ICONS.regen, color: upgradeById('regen').color, label: `+${tiers.regen * 10}%` });
+  if (tiers.multi) out.push({ icon: ICONS.multi, color: upgradeById('multi').color, label: `×${stats.multi.count}` });
+  if (stats.pierce) out.push({ icon: ICONS.pierce, color: upgradeById('pierce').color, label: `+${stats.pierce}` });
+  if (stats.slow) out.push({ icon: ICONS.slow, color: upgradeById('slow').color, label: `${stats.slow.factor * 100}%` });
+  if (tiers.explode) out.push({ icon: ICONS.explode, color: upgradeById('explode').color, label: `T${tiers.explode}` });
+  return out;
+}

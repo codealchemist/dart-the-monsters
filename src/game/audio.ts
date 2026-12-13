@@ -14,10 +14,15 @@ class Sfx {
     if (this.ctx.state === 'suspended') void this.ctx.resume();
   }
 
+  /** when each sound last started, so a blast that kills ten monsters plays one kill sound, not ten */
+  private lastStart = new Map<number, number>();
+
   private tone(freq: number, dur: number, type: OscillatorType, vol: number, slideTo?: number) {
     const ctx = this.ctx;
     if (!ctx || this.muted) return;
     const t = ctx.currentTime;
+    if (t - (this.lastStart.get(freq) ?? -1) < 0.04) return;
+    this.lastStart.set(freq, t);
     const o = ctx.createOscillator();
     const g = ctx.createGain();
     o.type = type;
@@ -38,6 +43,8 @@ class Sfx {
   multi() { this.tone(300, 0.3, 'triangle', 0.08, 1500); }
   lifeLost() { this.tone(300, 0.6, 'sawtooth', 0.08, 50); }
   wave() { this.tone(660, 0.25, 'sine', 0.07, 990); }
+  slow() { this.tone(500, 0.7, 'sine', 0.08, 120); }
+  boom() { this.tone(120, 0.35, 'sawtooth', 0.09, 40); }
 }
 
 export const sfx = new Sfx();

@@ -22,9 +22,23 @@ misty top of the screen toward you; swipe to throw darts at them.
   armored tanks with 3 HP.
 - **Unlocks** are saved on the device (the highest wave you've cleared, in
   `localStorage`): the **Ranger** skin is locked until you clear wave 5, and
-  clearing wave 8 upgrades your abilities for good (heal restores 60% instead of
-  40%, and multi-dart fires 14 darts instead of 9). Both are announced in the game.
-  The values live in `src/game/progress.ts` and `src/game/constants.ts`.
+  clearing wave 8 enhances your abilities for good: heal restores 60% instead of
+  40%, multi-dart fires 14 darts instead of 9, and both recharge 10% faster. The
+  ability buttons glow for 2 seconds when it happens and keep a thicker ring.
+- **Dart coins**: clearing wave *n* pays *n* coins, saved across games. Spend them
+  in the **Shop** (menu) on permanent upgrades, three tiers each:
+
+  | Upgrade | Per tier | Prices |
+  |---|---|---|
+  | Life regen | heal recharges 10% faster | 20 / 40 / 80 |
+  | Bigger fan | +10% multi-dart darts | 25 / 50 / 100 |
+  | Piercing darts | after a kill, fly on through 1 / 2 / 3 more monsters | 40 / 80 / 160 |
+  | Slow time | new ability (`T`, recharges in 30s): monsters move 25 / 50 / 75% slower for 5s | 30 / 60 / 120 |
+  | Exploding darts | hits kill everything close by and deal 1 damage in a wider ring | 60 / 120 / 240 |
+
+  Badges under the health bar show what's active, each with its own icon and
+  color; piercing darts fly with a cyan trail, exploding ones orange. Every value
+  lives in `src/game/upgrades.ts`.
 - Your high score is saved in `localStorage`.
 
 ## Hall of fame (solo)

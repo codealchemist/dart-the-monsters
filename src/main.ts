@@ -5,6 +5,7 @@ import { Game, type Partner } from './game/Game.ts';
 import { linkedEdge, type LinkConfig, type NetMsg } from './net/link.ts';
 import { hostRoom, joinRoom, parseRoom, type Connection, type HostSession } from './net/peer.ts';
 import { isSkinUnlocked, unlockWave } from './game/progress.ts';
+import { buy, getCoins, getTiers, nextPrice, UPGRADES } from './game/upgrades.ts';
 import { getSkinId, setSkinId, SKINS } from './game/skins/index.ts';
 import { setupPwa } from './pwa.ts';
 import { flushPendingScore, fetchHall, submitScore } from './net/scores.ts';
@@ -17,13 +18,14 @@ import { version } from '../package.json';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const screens = ['menu', 'name', 'hall', 'host', 'join', 'over'] as const;
+const screens = ['menu', 'name', 'hall', 'shop', 'host', 'join', 'over'] as const;
 type Screen = (typeof screens)[number];
 
 const overlay = $('overlay');
 const abilities = $('abilities');
 const btnHeal = $('btn-heal');
 const btnMulti = $('btn-multi');
+const btnSlow = $('btn-slow');
 
 let conn: Connection | null = null;
 let linkCfg: LinkConfig | null = null;
@@ -35,6 +37,12 @@ const game = new Game($<HTMLCanvasElement>('game'), {
     $('over-score').textContent = String(Math.floor(score));
     $('over-best').textContent = String(getBest());
     $('over-high').classList.toggle('hidden', !newHigh);
+    const earned = game.coinsEarned;
+    $('over-coins').replaceChildren(
+      ...(earned
+        ? [coinIcon(), ` +${earned} dart coin${earned === 1 ? '' : 's'} · ${getCoins()} to spend in the shop`]
+        : ['Clear a wave to earn dart coins.']),
+    );
     updateOverButtons();
     show('over');
     void reportSoloScore(score, game.wave);
@@ -48,6 +56,21 @@ const game = new Game($<HTMLCanvasElement>('game'), {
     btnHeal.classList.toggle('ready', g.healCharge >= 1);
     btnMulti.classList.toggle('ready', g.multiCharge >= 1);
     btnMulti.classList.toggle('armed', g.multiArmed);
+    // enhanced (wave 8): thicker rings for good, and a 2s glow when it happens
+    const glow = g.time - g.enhancedAt < 2;
+    for (const b of [btnHeal, btnMulti]) {
+      b.classList.toggle('enhanced', g.enhanced);
+      b.classList.toggle('glow', glow);
+    }
+    // slow time: shows the charge, then the time left while it runs
+    const slow = g.abilities.slow;
+    btnSlow.classList.toggle('hidden', !slow);
+    if (slow) {
+      const active = g.slowLeft > 0;
+      btnSlow.style.setProperty('--p', String(active ? g.slowLeft / slow.duration : g.slowCharge));
+      btnSlow.classList.toggle('ready', !active && g.slowCharge >= 1 && g.state === 'playing');
+      btnSlow.classList.toggle('armed', active);
+    }
     abilities.classList.toggle('hidden', !g.active);
   },
 });
@@ -57,6 +80,7 @@ function show(screen: Screen | null) {
   overlay.classList.toggle('hidden', screen === null);
   if (screen === 'menu') {
     $('menu-best').textContent = String(getBest());
+    $('menu-coins').textContent = $('shop-btn-coins').textContent = String(getCoins());
     renderSkinPicker();
   }
 }
@@ -310,6 +334,91 @@ async function openHall() {
 }
 
 $('btn-hall').onclick = () => void openHall();
+
+// ------------------------------------------------------------------ shop
+
+function coinIcon() {
+  const c = document.createElement('span');
+  c.className = 'coin';
+  c.setAttribute('aria-hidden', 'true');
+  return c;
+}
+
+function svgIcon(path: string, color: string) {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.classList.add('shop-icon');
+  svg.style.color = color;
+  const p = document.createElementNS(ns, 'path');
+  p.setAttribute('d', path);
+  svg.append(p);
+  return svg;
+}
+
+function renderShop(message = '') {
+  const tiers = getTiers();
+  const coins = getCoins();
+  $('shop-coins').textContent = String(coins);
+  $('shop-status').textContent = message;
+  $('shop-list').replaceChildren(
+    ...UPGRADES.map((u) => {
+      const tier = tiers[u.id];
+      const max = u.prices.length;
+      const price = nextPrice(u.id, tiers);
+      const li = document.createElement('li');
+      li.style.setProperty('--c', u.color);
+      li.classList.toggle('owned', tier > 0);
+
+      const name = document.createElement('div');
+      name.className = 'shop-name';
+      const title = document.createElement('b');
+      title.textContent = u.name;
+      const pips = document.createElement('span');
+      pips.className = 'pips';
+      pips.setAttribute('aria-label', `Tier ${tier} of ${max}`);
+      for (let i = 1; i <= max; i++) {
+        const pip = document.createElement('i');
+        if (i <= tier) pip.className = 'on';
+        pips.append(pip);
+      }
+      name.append(title, pips);
+
+      const desc = document.createElement('p');
+      desc.className = 'shop-desc';
+      // the pips show what's owned; the text says what the next tier gives
+      desc.textContent = price === null ? u.describe(tier) : `${tier ? `Tier ${tier + 1}: ` : ''}${u.describe(tier + 1)}`;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'buy';
+      if (price === null) {
+        btn.textContent = 'Maxed';
+        btn.disabled = true;
+      } else {
+        btn.append(tier ? 'Upgrade ' : 'Buy ', coinIcon(), String(price));
+        btn.disabled = coins < price;
+        btn.setAttribute('aria-label', `${tier ? 'Upgrade' : 'Buy'} ${u.name} for ${price} dart coins`);
+        btn.onclick = () => {
+          const r = buy(u.id);
+          renderShop(r.ok ? `${u.name} is now tier ${r.tier}.` : r.error);
+        };
+      }
+
+      const body = document.createElement('div');
+      body.className = 'shop-body';
+      body.append(name, desc);
+      li.append(svgIcon(u.icon, u.color), body, btn);
+      return li;
+    }),
+  );
+}
+
+$('btn-shop').onclick = () => {
+  renderShop();
+  show('shop');
+};
 $('btn-over-hall').onclick = () => {
   game.stop();
   void openHall();
@@ -448,6 +557,10 @@ btnHeal.addEventListener('pointerdown', (e) => {
 btnMulti.addEventListener('pointerdown', (e) => {
   e.stopPropagation();
   game.toggleMulti();
+});
+btnSlow.addEventListener('pointerdown', (e) => {
+  e.stopPropagation();
+  game.useSlow();
 });
 
 // ------------------------------------------------------------------ boot
