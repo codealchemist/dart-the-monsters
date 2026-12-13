@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#1b1033" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Dart the Monsters</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎯</text></svg>" />
+  </head>
+  <body>
+    <canvas id="game"></canvas>
+
+    <div id="abilities" class="hidden">
+      <button id="btn-heal" class="ability" style="--c:#4ade80" aria-label="Heal">
+        <span class="ring"></span><span class="icon">✚</span><span class="key">H</span>
+      </button>
+      <button id="btn-multi" class="ability" style="--c:#fbbf24" aria-label="Multi dart">
+        <span class="ring"></span><span class="icon">✶</span><span class="key">M</span>
+      </button>
+    </div>
+
+    <div id="overlay">
+      <section id="screen-menu" class="screen">
+        <h1>Dart<br /><small>the</small> Monsters</h1>
+        <p class="best">Best: <b id="menu-best">0</b></p>
+        <button id="btn-solo" class="primary">Play solo</button>
+        <button id="btn-host">Host 2-player</button>
+        <button id="btn-join-open">Join a game</button>
+        <p class="hint">Swipe to throw darts. Faster swipes fly farther.</p>
+      </section>
+
+      <section id="screen-host" class="screen hidden">
+        <h2>Host 2-player</h2>
+        <div id="host-setup">
+          <p>Where will player 2's phone be?</p>
+          <div class="layouts">
+            <label class="layout"><input type="radio" name="layout" value="side-right" checked />
+              <span class="pic"><i class="me"></i><i class="p2"></i></span><span>Side by side<br /><small>P2 on the right</small></span></label>
+            <label class="layout"><input type="radio" name="layout" value="side-left" />
+              <span class="pic"><i class="p2"></i><i class="me"></i></span><span>Side by side<br /><small>P2 on the left</small></span></label>
+            <label class="layout"><input type="radio" name="layout" value="stack" />
+              <span class="pic stack"><i class="p2 flip"></i><i class="me"></i></span><span>Top to top<br /><small>face to face</small></span></label>
+          </div>
+          <button id="btn-create" class="primary">Create room</button>
+        </div>
+        <div id="host-room" class="hidden">
+          <img id="qr" alt="QR code to join" />
+          <div class="linkrow"><input id="join-link" readonly /><button id="btn-copy">Copy</button></div>
+          <button id="btn-share" class="hidden">Share link</button>
+          <p id="host-status" class="status">Creating room…</p>
+          <p id="host-instructions" class="hint"></p>
+          <button id="btn-host-start" class="primary hidden">Start game</button>
+        </div>
+        <button class="back">Back</button>
+      </section>
+
+      <section id="screen-join" class="screen hidden">
+        <h2>Join a game</h2>
+        <div id="join-form">
+          <p>Scan the host's QR code, or paste the link / room code:</p>
+          <input id="join-code" placeholder="https://…?join=…  or room code" autocomplete="off" />
+          <button id="btn-join" class="primary">Join</button>
+        </div>
+        <p id="join-status" class="status"></p>
+        <p id="join-instructions" class="hint"></p>
+        <button class="back">Back</button>
+      </section>
+
+      <section id="screen-over" class="screen hidden">
+        <h2>Game over</h2>
+        <p class="score">Score <b id="over-score">0</b></p>
+        <p id="over-high" class="newhigh hidden">New high score!</p>
+        <p class="best">Best: <b id="over-best">0</b></p>
+        <p id="over-partner" class="hint"></p>
+        <button id="btn-again" class="primary">Play again</button>
+        <button id="btn-menu">Menu</button>
+      </section>
+    </div>
+
+    <div id="toast" class="hidden"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

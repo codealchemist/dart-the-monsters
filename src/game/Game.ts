@@ -1,0 +1,594 @@
+import { sfx } from './audio.ts';
+import { getBest, submitScore } from '../storage.ts';
+import { exitedEdge, fromWire, toWire, type Edge, type LinkConfig, type NetMsg, type Role } from '../net/link.ts';
+import {
+  ABILITIES,
+  ATTACK_Y,
+  DART,
+  DRAIN_PER_MONSTER,
+  INTERMISSION,
+  INVULN_AFTER_LIFE_LOST,
+  LIVES,
+  PLAYER_Y_FROM_BOTTOM,
+  SPAWN_Y,
+  WORLD_H,
+} from './constants.ts';
+import { SwipeInput, type Throw } from './input.ts';
+import { render } from './render.ts';
+import type { Dart, DartOwner, FloatText, Monster, Particle } from './types.ts';
+import { KIND_STATS, pickKind, spawnTimes, waveConfig, type WaveConfig } from './waves.ts';
+
+export interface Partner {
+  role: Role;
+  cfg: LinkConfig;
+  /** my screen edge that touches the partner's screen */
+  edge: Edge;
+  send(msg: NetMsg): void;
+}
+
+export interface PartnerStats {
+  score: number;
+  lives: number;
+  health: number;
+  over: boolean;
+}
+
+export interface GameEvents {
+  /** the local player ran out of lives */
+  onOver(score: number, newHigh: boolean): void;
+  /** multiplayer: both players are out */
+  onAllOver(): void;
+  /** called every frame, e.g. to update DOM ability buttons */
+  onFrame(game: Game): void;
+}
+
+export type GameState = 'idle' | 'intermission' | 'playing' | 'waiting' | 'over';
+
+/** Perspective: things near the top (far away) are drawn smaller. */
+export const persp = (y: number) => 0.55 + 0.45 * Math.min(1, Math.max(0, y / ATTACK_Y));
+
+export class Game {
+  readonly H = WORLD_H;
+  W = 600;
+  /** CSS px per world unit */
+  scale = 1;
+  dpr = 1;
+  safeTop = 0;
+
+  state: GameState = 'idle';
+  paused = false;
+  time = 0;
+
+  wave = 0;
+  waveCfg: WaveConfig = waveConfig(1);
+  private spawnQueue: number[] = [];
+  private waveTime = 0;
+  private pendingWave = 0;
+  intermissionLeft = 0;
+
+  monsters: Monster[] = [];
+  darts: Dart[] = [];
+  particles: Particle[] = [];
+  texts: FloatText[] = [];
+
+  health = 100;
+  lives = LIVES;
+  score = 0;
+  best = getBest();
+  invuln = 0;
+  healCharge = 0;
+  multiCharge = 0;
+  multiArmed = false;
+  hurtFlash = 0;
+  shake = 0;
+  banner: { text: string; sub?: string; life: number; max: number } | null = null;
+
+  partner: Partner | null = null;
+  partnerStats: PartnerStats = { score: 0, lives: LIVES, health: 100, over: false };
+  private partnerCleared = 0;
+  private localCleared = 0;
+  private statsTimer = 0;
+
+  readonly input: SwipeInput;
+  readonly ctx: CanvasRenderingContext2D;
+  private throwCd = 0;
+  private nextId = 1;
+  private lastFrame = 0;
+  private raf = 0;
+
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    private events: GameEvents,
+  ) {
+    this.ctx = canvas.getContext('2d')!;
+    this.input = new SwipeInput(canvas);
+    this.input.onThrow = this.onThrow;
+    window.addEventListener('resize', this.resize);
+    window.visualViewport?.addEventListener('resize', this.resize);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && !this.partner && this.state !== 'over' && this.state !== 'idle') this.paused = true;
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'h' || e.key === 'H') this.useHeal();
+      else if (e.key === 'm' || e.key === 'M') this.toggleMulti();
+      else if ((e.key === 'p' || e.key === 'P' || e.key === 'Escape') && !this.partner) this.paused = !this.paused;
+    });
+    canvas.addEventListener('pointerdown', () => {
+      sfx.unlock();
+      if (this.paused) this.paused = false;
+    });
+    this.resize();
+    this.raf = requestAnimationFrame(this.frame);
+  }
+
+  get playerX() {
+    return this.W / 2;
+  }
+  get playerY() {
+    return this.H - PLAYER_Y_FROM_BOTTOM;
+  }
+  get active() {
+    return this.state === 'playing' || this.state === 'intermission' || this.state === 'waiting';
+  }
+
+  resize = () => {
+    const cssW = window.innerWidth;
+    const cssH = window.innerHeight;
+    this.dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    this.canvas.width = Math.round(cssW * this.dpr);
+    this.canvas.height = Math.round(cssH * this.dpr);
+    this.canvas.style.width = `${cssW}px`;
+    this.canvas.style.height = `${cssH}px`;
+    this.scale = cssH / WORLD_H;
+    this.W = cssW / this.scale;
+    const sat = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat')) || 0;
+    this.safeTop = sat / this.scale;
+    for (const m of this.monsters) {
+      m.baseX = Math.min(this.W - m.radius, Math.max(m.radius, m.baseX));
+      m.attackX = Math.min(this.W - m.radius, Math.max(m.radius, m.attackX));
+    }
+  };
+
+  // ---------------------------------------------------------------- lifecycle
+
+  start(partner: Partner | null) {
+    this.partner = partner;
+    this.partnerStats = { score: 0, lives: LIVES, health: 100, over: false };
+    this.partnerCleared = 0;
+    this.localCleared = 0;
+    this.monsters = [];
+    this.darts = [];
+    this.particles = [];
+    this.texts = [];
+    this.health = 100;
+    this.lives = LIVES;
+    this.score = 0;
+    this.best = getBest();
+    this.invuln = 0;
+    this.healCharge = 0;
+    this.multiCharge = 0;
+    this.multiArmed = false;
+    this.paused = false;
+    this.wave = 0;
+    this.state = 'idle';
+    this.queueWave(1, 'Get ready!');
+    this.sendStats();
+  }
+
+  stop() {
+    this.state = 'idle';
+    this.partner = null;
+    this.monsters = [];
+    this.darts = [];
+    this.banner = null;
+  }
+
+  private queueWave(n: number, sub?: string) {
+    this.wave = n;
+    this.waveCfg = waveConfig(n);
+    if (this.state === 'over') return; // spectating: just track the wave number
+    this.pendingWave = n;
+    this.intermissionLeft = INTERMISSION;
+    this.state = 'intermission';
+    this.showBanner(`Wave ${n}`, sub ?? `${this.waveCfg.count} monsters incoming`, INTERMISSION + 0.8);
+  }
+
+  private startWave() {
+    this.waveCfg = waveConfig(this.pendingWave);
+    this.spawnQueue = spawnTimes(this.waveCfg);
+    this.waveTime = 0;
+    this.state = 'playing';
+    sfx.wave();
+  }
+
+  private onLocalCleared() {
+    this.localCleared = this.wave;
+    const bonus = 50 * this.wave;
+    this.addScore(bonus);
+    this.texts.push({ x: this.W / 2, y: this.H * 0.45, text: `Wave clear +${bonus}`, life: 1.6, color: '#fde68a' });
+    if (!this.partner) {
+      this.queueWave(this.wave + 1);
+      return;
+    }
+    this.state = 'waiting';
+    this.showBanner('Wave cleared!', 'Waiting for your partner…', 999);
+    if (this.partner.role === 'guest') this.partner.send({ t: 'cleared', n: this.wave });
+    else this.hostCheckAdvance();
+  }
+
+  /** Host decides when the next wave starts: once both players cleared (or are out). */
+  private hostCheckAdvance() {
+    const p = this.partner;
+    if (!p || p.role !== 'host') return;
+    const meDone = this.state === 'over' || this.localCleared >= this.wave;
+    const partnerDone = this.partnerStats.over || this.partnerCleared >= this.wave;
+    if (this.state === 'over' && this.partnerStats.over) return;
+    if (meDone && partnerDone) {
+      const n = this.wave + 1;
+      p.send({ t: 'wave', n });
+      this.queueWave(n);
+    }
+  }
+
+  private gameOver() {
+    this.state = 'over';
+    this.multiArmed = false;
+    for (const m of this.monsters) this.burst(m.x, m.y, `hsl(${m.hue} 70% 60%)`, 10);
+    this.monsters = [];
+    this.banner = null;
+    const high = submitScore(this.score);
+    this.best = getBest();
+    this.sendStats();
+    this.events.onOver(this.score, high);
+    if (this.partner) {
+      if (this.partnerStats.over) this.events.onAllOver();
+      else this.hostCheckAdvance();
+    }
+  }
+
+  // ---------------------------------------------------------------- network
+
+  handleNet(msg: NetMsg) {
+    switch (msg.t) {
+      case 'dart': {
+        const p = this.partner;
+        if (!p) return;
+        const e = fromWire(p.cfg.layout, p.edge, msg.d, this.W);
+        this.darts.push({ ...e, px: e.x, py: e.y, owner: 'partner', angle: Math.atan2(e.vy, e.vx), dropped: 0 });
+        break;
+      }
+      case 'credit':
+        this.addScore(msg.pts);
+        this.texts.push({ x: this.playerX, y: this.playerY - 120, text: `+${msg.pts} assist`, life: 1, color: '#7dd3fc' });
+        break;
+      case 'wave':
+        if (this.partner?.role === 'guest' && msg.n > this.wave) this.queueWave(msg.n);
+        break;
+      case 'cleared':
+        this.partnerCleared = Math.max(this.partnerCleared, msg.n);
+        this.hostCheckAdvance();
+        break;
+      case 'stats': {
+        const wasOver = this.partnerStats.over;
+        this.partnerStats = { score: msg.score, lives: msg.lives, health: msg.health, over: msg.over };
+        if (msg.over && !wasOver) {
+          this.texts.push({ x: this.W / 2, y: this.H * 0.35, text: 'Partner is out!', life: 2, color: '#fca5a5' });
+          if (this.state === 'over') this.events.onAllOver();
+          else this.hostCheckAdvance();
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  /** Partner disconnected: carry on solo. */
+  dropPartner() {
+    this.partner = null;
+    if (this.state === 'waiting') this.queueWave(this.wave + 1);
+  }
+
+  private sendStats() {
+    this.partner?.send({
+      t: 'stats',
+      score: Math.floor(this.score),
+      lives: this.lives,
+      health: Math.round(this.health),
+      over: this.state === 'over',
+    });
+  }
+
+  // ---------------------------------------------------------------- abilities
+
+  useHeal() {
+    if (!this.active || this.healCharge < 1 || this.paused) return;
+    this.healCharge = 0;
+    this.health = Math.min(100, this.health + ABILITIES.heal.amount);
+    this.burst(this.playerX, this.playerY, '#4ade80', 28, 260);
+    this.texts.push({ x: this.playerX, y: this.playerY - 80, text: `+${ABILITIES.heal.amount}%`, life: 1.2, color: '#4ade80' });
+    sfx.heal();
+    this.sendStats();
+  }
+
+  toggleMulti() {
+    if (!this.active || this.multiCharge < 1 || this.paused) return;
+    this.multiArmed = !this.multiArmed;
+    if (this.multiArmed) sfx.multi();
+  }
+
+  // ---------------------------------------------------------------- throwing
+
+  private onThrow = (t: Throw) => {
+    if (!this.active || this.paused || this.throwCd > 0) return;
+    this.throwCd = DART.cooldown;
+    const speed = Math.min(DART.maxSpeed, Math.max(DART.minSpeed, (t.speed / this.scale) * DART.throwGain));
+    const angle = Math.atan2(t.dy, t.dx);
+    if (this.multiArmed) {
+      this.multiArmed = false;
+      this.multiCharge = 0;
+      const { count, spread } = ABILITIES.multi;
+      for (let i = 0; i < count; i++) this.spawnDart(angle - spread / 2 + (spread * i) / (count - 1), speed, 'me');
+      sfx.multi();
+    } else {
+      this.spawnDart(angle, speed, 'me');
+      sfx.throw();
+    }
+  };
+
+  private spawnDart(angle: number, speed: number, owner: DartOwner) {
+    const x = this.playerX + Math.cos(angle) * 30;
+    const y = this.playerY - 30 + Math.sin(angle) * 30;
+    this.darts.push({ x, y, px: x, py: y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, owner, angle, dropped: 0 });
+  }
+
+  // ---------------------------------------------------------------- simulation
+
+  private frame = (now: number) => {
+    this.raf = requestAnimationFrame(this.frame);
+    const dt = Math.min(0.05, this.lastFrame ? (now - this.lastFrame) / 1000 : 0);
+    this.lastFrame = now;
+    if (!this.paused) this.update(dt);
+    render(this);
+    this.events.onFrame(this);
+  };
+
+  update(dt: number) {
+    this.time += dt;
+    this.throwCd -= dt;
+    this.hurtFlash = Math.max(0, this.hurtFlash - dt * 2);
+    this.shake = Math.max(0, this.shake - dt * 30);
+    this.invuln = Math.max(0, this.invuln - dt);
+    if (this.banner) {
+      this.banner.life -= dt;
+      if (this.banner.life <= 0) this.banner = null;
+    }
+
+    if (this.active) {
+      this.healCharge = Math.min(1, this.healCharge + dt / ABILITIES.heal.chargeTime);
+      this.multiCharge = Math.min(1, this.multiCharge + dt / ABILITIES.multi.chargeTime);
+    }
+
+    if (this.state === 'intermission') {
+      this.intermissionLeft -= dt;
+      if (this.intermissionLeft <= 0) this.startWave();
+    }
+
+    if (this.state === 'playing') {
+      this.waveTime += dt;
+      while (this.spawnQueue.length && this.spawnQueue[0] <= this.waveTime) {
+        this.spawnQueue.shift();
+        this.spawnMonster();
+      }
+    }
+
+    this.updateMonsters(dt);
+    this.updateDarts(dt);
+    this.updateEffects(dt);
+
+    if (this.state === 'playing' && this.spawnQueue.length === 0 && this.monsters.length === 0) this.onLocalCleared();
+
+    if (this.partner) {
+      this.statsTimer -= dt;
+      if (this.statsTimer <= 0) {
+        this.statsTimer = 0.4;
+        this.sendStats();
+      }
+    }
+  }
+
+  private spawnMonster() {
+    const cfg = this.waveCfg;
+    const kind = pickKind(cfg);
+    const st = KIND_STATS[kind];
+    const r = st.radius;
+    const x = r + Math.random() * Math.max(1, this.W - 2 * r);
+    const spread = Math.min(this.W * 0.8, 340);
+    this.monsters.push({
+      id: this.nextId++,
+      kind,
+      x,
+      y: SPAWN_Y - Math.random() * 30,
+      baseX: x,
+      speed: (cfg.speedMin + Math.random() * (cfg.speedMax - cfg.speedMin)) * st.speedMul,
+      radius: r,
+      hp: st.hp,
+      maxHp: st.hp,
+      hue: kind === 'tank' ? 270 + Math.random() * 30 : kind === 'fast' ? 0 + Math.random() * 40 : 90 + Math.random() * 120,
+      wobbleAmp: 10 + Math.random() * 40,
+      wobbleFreq: 1 + Math.random() * 2.5,
+      phase: Math.random() * Math.PI * 2,
+      attacking: false,
+      attackX: Math.min(this.W - r, Math.max(r, this.playerX + (Math.random() - 0.5) * spread)),
+      attackY: ATTACK_Y + Math.random() * 45,
+      hitFlash: 0,
+    });
+  }
+
+  private updateMonsters(dt: number) {
+    let attackers = 0;
+    for (const m of this.monsters) {
+      m.hitFlash = Math.max(0, m.hitFlash - dt);
+      if (!m.attacking) {
+        const prog = Math.min(1, Math.max(0, m.y / ATTACK_Y));
+        m.y += m.speed * (0.7 + 0.6 * prog) * dt;
+        // drift toward the player as they get closer
+        m.baseX += (m.attackX - m.baseX) * Math.min(1, dt * prog * 1.2);
+        m.x = m.baseX + Math.sin(this.time * m.wobbleFreq + m.phase) * m.wobbleAmp * (1 - prog);
+        if (m.y >= m.attackY) {
+          m.attacking = true;
+          m.y = m.attackY;
+        }
+      } else {
+        attackers++;
+        m.x = m.attackX + Math.sin(this.time * 22 + m.phase) * 2.5;
+      }
+    }
+
+    if (attackers > 0 && this.state !== 'over' && this.state !== 'idle' && this.invuln <= 0) {
+      const before = this.health;
+      this.health -= attackers * DRAIN_PER_MONSTER * dt;
+      this.hurtFlash = Math.min(1, this.hurtFlash + dt * 3);
+      if (Math.floor(before / 10) !== Math.floor(this.health / 10)) sfx.hurt();
+      if (this.health <= 0) this.loseLife();
+    }
+  }
+
+  private loseLife() {
+    this.lives--;
+    this.health = 0;
+    this.shake = 14;
+    sfx.lifeLost();
+    if (this.lives <= 0) {
+      this.gameOver();
+      return;
+    }
+    this.health = 100;
+    this.invuln = INVULN_AFTER_LIFE_LOST;
+    // shockwave clears the monsters that got through
+    this.monsters = this.monsters.filter((m) => {
+      if (!m.attacking) return true;
+      this.burst(m.x, m.y, `hsl(${m.hue} 70% 60%)`, 14);
+      return false;
+    });
+    this.showBanner('Life lost!', `${this.lives} ${this.lives === 1 ? 'life' : 'lives'} left`, 1.8);
+    this.sendStats();
+  }
+
+  private updateDarts(dt: number) {
+    const keep: Dart[] = [];
+    for (const d of this.darts) {
+      if (d.dropped > 0) {
+        d.dropped -= dt;
+        if (d.dropped > 0) keep.push(d);
+        continue;
+      }
+      d.px = d.x;
+      d.py = d.y;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      const k = Math.exp(-DART.drag * dt);
+      d.vx *= k;
+      d.vy *= k;
+      d.angle = Math.atan2(d.vy, d.vx);
+
+      const hit = this.findHit(d);
+      if (hit) {
+        this.hitMonster(hit, d);
+        continue;
+      }
+
+      const edge = exitedEdge(d.x, d.y, this.W);
+      if (edge) {
+        const p = this.partner;
+        if (p && edge === p.edge) p.send({ t: 'dart', d: toWire(edge, d.x, d.y, d.vx, d.vy, this.W) });
+        continue;
+      }
+
+      if (Math.hypot(d.vx, d.vy) < DART.stopSpeed) d.dropped = 0.9;
+      keep.push(d);
+    }
+    this.darts = keep;
+  }
+
+  /** Swept collision: closest monster whose circle intersects this frame's dart segment. */
+  private findHit(d: Dart): Monster | null {
+    const sx = d.x - d.px;
+    const sy = d.y - d.py;
+    const len2 = sx * sx + sy * sy || 1;
+    let best: Monster | null = null;
+    let bestT = Infinity;
+    for (const m of this.monsters) {
+      if (m.y < -m.radius) continue; // still hidden above the screen
+      const r = m.radius * persp(m.y) + 5;
+      const t = Math.min(1, Math.max(0, ((m.x - d.px) * sx + (m.y - d.py) * sy) / len2));
+      const cx = d.px + sx * t - m.x;
+      const cy = d.py + sy * t - m.y;
+      if (cx * cx + cy * cy <= r * r && t < bestT) {
+        bestT = t;
+        best = m;
+      }
+    }
+    return best;
+  }
+
+  private hitMonster(m: Monster, d: Dart) {
+    m.hp--;
+    m.hitFlash = 0.12;
+    this.burst(d.x, d.y, '#fff', 5, 120);
+    if (m.hp > 0) {
+      sfx.hit();
+      return;
+    }
+    sfx.kill();
+    this.monsters = this.monsters.filter((o) => o !== m);
+    this.burst(m.x, m.y, `hsl(${m.hue} 75% 60%)`, 18);
+    const pts = Math.round(KIND_STATS[m.kind].points * (1 + (this.wave - 1) * 0.15));
+    if (d.owner === 'me') {
+      this.addScore(pts);
+      this.texts.push({ x: m.x, y: m.y, text: `+${pts}`, life: 0.9, color: '#fde68a' });
+    } else {
+      this.partner?.send({ t: 'credit', pts });
+      this.texts.push({ x: m.x, y: m.y, text: `+${pts}`, life: 0.9, color: '#7dd3fc' });
+    }
+  }
+
+  private addScore(pts: number) {
+    if (this.state === 'over') return;
+    this.score += pts;
+    if (this.score > this.best) this.best = this.score;
+  }
+
+  private updateEffects(dt: number) {
+    for (const p of this.particles) {
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+    }
+    this.particles = this.particles.filter((p) => p.life > 0);
+    for (const t of this.texts) {
+      t.life -= dt;
+      t.y -= 50 * dt;
+    }
+    this.texts = this.texts.filter((t) => t.life > 0);
+  }
+
+  burst(x: number, y: number, color: string, n: number, speed = 220) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = speed * (0.3 + Math.random() * 0.7);
+      const max = 0.4 + Math.random() * 0.5;
+      this.particles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: max, max, size: 3 + Math.random() * 5, color });
+    }
+  }
+
+  showBanner(text: string, sub: string | undefined, life: number) {
+    this.banner = { text, sub, life, max: life };
+  }
+
+  destroy() {
+    cancelAnimationFrame(this.raf);
+  }
+}

@@ -1,0 +1,34 @@
+/** The world is always 1000 units tall; width depends on the screen's aspect ratio. */
+export const WORLD_H = 1000;
+
+/** Player's hand (dart origin), measured from the bottom of the screen. */
+export const PLAYER_Y_FROM_BOTTOM = 95;
+/** Monsters stop here and start attacking the player. */
+export const ATTACK_Y = WORLD_H - 175;
+/** Monsters spawn this far above the top edge. */
+export const SPAWN_Y = -40;
+
+export const DART = {
+  /** units/s; any valid swipe throws at least this fast */
+  minSpeed: 420,
+  maxSpeed: 3000,
+  /** swipe speed (units/s) to dart speed */
+  throwGain: 1.25,
+  /** exponential drag per second: distance ≈ v0 / drag */
+  drag: 0.9,
+  /** below this a dart drops to the ground */
+  stopSpeed: 150,
+  cooldown: 0.14,
+  length: 34,
+};
+
+export const ABILITIES = {
+  heal: { chargeTime: 25, amount: 40 },
+  multi: { chargeTime: 18, count: 9, spread: 1.0 /* radians across the fan */ },
+};
+
+export const LIVES = 3;
+/** % health per second drained by each attacking monster */
+export const DRAIN_PER_MONSTER = 6;
+export const INVULN_AFTER_LIFE_LOST = 2.5;
+export const INTERMISSION = 2.5;
