@@ -7,6 +7,7 @@ import type { Connect } from 'vite';
 import { handleScores, memoryHallStore } from './server/scores-core.ts';
 import { handleSignal, memoryStore } from './server/signal-core.ts';
 import { handleSkinLab, MAX_REQUEST_BYTES } from './server/skin-lab-core.ts';
+import { handleTransfers, memoryTransferStore } from './server/transfers-core.ts';
 
 /**
  * Adapts a fetch-style handler (Request → Response) to a Connect middleware.
@@ -50,17 +51,19 @@ function toMiddleware(handler: (req: Request) => Promise<Response>, maxBytes = 6
 }
 
 /**
- * Serves /api/signal and /api/scores from memory during `vite dev` and
+ * Serves /api/signal, /api/scores and /api/transfers from memory during `vite dev` and
  * `vite preview`, so everything works on a LAN without Netlify. Under
  * `netlify dev` the real functions (backed by Netlify Blobs) handle them.
  */
 function localApi(): Plugin {
   const signals = memoryStore();
   const hall = memoryHallStore();
+  const transfers = memoryTransferStore();
   const mount = (server: { middlewares: Connect.Server }) => {
     if (process.env.NETLIFY_DEV) return;
     server.middlewares.use('/api/signal', toMiddleware((req) => handleSignal(req, signals)));
     server.middlewares.use('/api/scores', toMiddleware((req) => handleScores(req, hall)));
+    server.middlewares.use('/api/transfers', toMiddleware((req) => handleTransfers(req, transfers)));
   };
   return { name: 'local-api', configureServer: mount, configurePreviewServer: mount };
 }

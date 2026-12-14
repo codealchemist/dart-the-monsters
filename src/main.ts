@@ -6,7 +6,10 @@ import { linkedEdge, type LinkConfig, type NetMsg } from './net/link.ts';
 import { hostRoom, joinRoom, parseRoom, type Connection, type HostSession } from './net/peer.ts';
 import { bestWaveCleared, isSkinUnlocked, unlockWave } from './game/progress.ts';
 import { accuracy, getStats } from './game/stats.ts';
-import { buy, formatCoins, formatNumber, getCoins, getTiers, nextPrice, upgradeById, UPGRADES } from './game/upgrades.ts';
+import { buy, formatCoins, formatNumber, getCoins, getTiers, nextPrice, spendableCoins, upgradeById, UPGRADES } from './game/upgrades.ts';
+import { getOutgoing, lockedCoins } from './game/outbox.ts';
+import { acceptGift, cancelTransfer, declineGift, giftLink, giftStatus, isOwnGift, parseGift, sendCoins, settleTransfers } from './net/transfers.ts';
+import { MAX_TRANSFER } from '../shared/transfers.ts';
 import { getSkinId, setSkinId, SKINS } from './game/skins/index.ts';
 import { setupPwa } from './pwa.ts';
 import { DEATH_DELAY } from './game/constants.ts';
@@ -21,7 +24,7 @@ import { version } from '../package.json';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const screens = ['menu', 'name', 'hall', 'shop', 'stats', 'host', 'join', 'over'] as const;
+const screens = ['menu', 'name', 'hall', 'shop', 'stats', 'send', 'gift', 'host', 'join', 'over'] as const;
 type Screen = (typeof screens)[number];
 
 const overlay = $('overlay');
@@ -101,7 +104,7 @@ function show(screen: Screen | null, animate = false) {
   }
   if (screen === 'menu') {
     $('menu-best').textContent = String(getBest());
-    $('menu-coins').textContent = formatCoins(getCoins());
+    $('menu-coins').textContent = formatCoins(spendableCoins());
     renderDaily($('menu-daily'));
     renderSkinPicker();
   }
@@ -413,9 +416,9 @@ function svgIcon(path: string, ...classes: string[]) {
 
 function renderShop(message = '') {
   const tiers = getTiers();
-  const coins = getCoins();
+  const coins = spendableCoins();
   $('shop-coins').textContent = formatNumber(coins); // exact: you're about to spend it
-  $('shop-status').textContent = message;
+  $('shop-status').textContent = message || lockedNote();
   $('shop-list').replaceChildren(
     ...UPGRADES.map((u) => {
       const tier = tiers[u.id];
@@ -474,6 +477,7 @@ let shopReturn: 'menu' | 'over' = 'menu';
 function openShop(from: 'menu' | 'over') {
   shopReturn = from;
   renderShop();
+  void checkTransfers().then(() => !$('screen-shop').classList.contains('hidden') && renderShop());
   renderDaily($('shop-daily'));
   show('shop');
 }
@@ -542,6 +546,199 @@ $('btn-join-open').onclick = () => {
   $('join-instructions').textContent = '';
   show('join');
 };
+
+// ------------------------------------------------------------------ sending coins
+
+function lockedNote(): string {
+  const locked = lockedCoins();
+  return locked ? `${formatNumber(locked)} more locked in coins you sent, until they're accepted or come back.` : '';
+}
+
+function timeLeft(ms: number): string {
+  const h = Math.max(0, Math.ceil(ms / 3_600_000));
+  return h > 1 ? `${h} hours left` : 'less than an hour left';
+}
+
+async function copyLink(url: string, input?: HTMLInputElement) {
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('Link copied');
+  } catch {
+    input?.select();
+  }
+}
+
+/** amount waiting for the player's confirmation */
+let sendAmount = 0;
+
+function sendStep(step: 'form' | 'confirm' | 'done') {
+  $('send-form').classList.toggle('hidden', step !== 'form');
+  $('send-confirm').classList.toggle('hidden', step !== 'confirm');
+  $('send-done').classList.toggle('hidden', step !== 'done');
+}
+
+function renderSend(message = '') {
+  $('send-coins').textContent = formatNumber(spendableCoins());
+  $('send-locked').textContent = lockedNote();
+  $('send-status').textContent = message;
+  const now = Date.now();
+  $('send-list').replaceChildren(
+    ...getOutgoing().map((t) => {
+      const li = document.createElement('li');
+      const info = document.createElement('div');
+      info.className = 'send-info';
+      const what = document.createElement('b');
+      what.textContent = `${formatNumber(t.amount)} coins sent`;
+      const when = document.createElement('small');
+      when.textContent = t.expiresAt > now ? `Waiting to be accepted · ${timeLeft(t.expiresAt - now)}` : 'Expired: checking…';
+      info.append(what, when);
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.textContent = 'Copy link';
+      copy.onclick = () => void copyLink(giftLink(t));
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.textContent = 'Take back';
+      cancel.onclick = async () => {
+        cancel.disabled = true;
+        try {
+          const v = await cancelTransfer(t.id);
+          renderSend(v.status === 'accepted' ? 'Too late: those coins were already accepted.' : `${formatNumber(t.amount)} coins are back.`);
+        } catch (e) {
+          renderSend((e as Error).message);
+        }
+      };
+      li.append(info, copy, cancel);
+      return li;
+    }),
+  );
+}
+
+/** Settles sent transfers in the background and says what came of them. */
+async function checkTransfers() {
+  if (!getOutgoing().length) return;
+  const { sent, returned } = await settleTransfers();
+  const news = [sent && `${formatNumber(sent)} coins you sent were accepted.`, returned && `${formatNumber(returned)} unaccepted coins came back to you.`].filter(Boolean);
+  if (news.length) toast(news.join(' '), 5000);
+  if (!$('screen-menu').classList.contains('hidden')) $('menu-coins').textContent = formatCoins(spendableCoins());
+  if (!$('screen-send').classList.contains('hidden')) renderSend();
+}
+
+$('btn-send').onclick = () => {
+  $<HTMLInputElement>('send-amount').value = '';
+  $('send-error').textContent = '';
+  sendStep('form');
+  renderSend();
+  show('send');
+  void checkTransfers();
+};
+
+$('btn-send-all').onclick = () => {
+  $<HTMLInputElement>('send-amount').value = String(Math.min(MAX_TRANSFER, spendableCoins()));
+};
+
+$('send-form').onsubmit = (e) => {
+  e.preventDefault();
+  const raw = $<HTMLInputElement>('send-amount').value.replace(/[\s,._]/g, '');
+  const amount = /^\d+$/.test(raw) ? Number(raw) : NaN;
+  const error =
+    !Number.isInteger(amount) || amount < 1
+      ? 'Enter a whole number of coins.'
+      : amount > spendableCoins()
+        ? `You have ${formatNumber(spendableCoins())} coins you can send.`
+        : amount > MAX_TRANSFER
+          ? `At most ${formatNumber(MAX_TRANSFER)} coins at a time.`
+          : '';
+  $('send-error').textContent = error;
+  $('send-amount').setAttribute('aria-invalid', String(!!error));
+  if (error) return;
+  sendAmount = amount;
+  $('send-confirm-text').textContent = `Send ${formatNumber(amount)} dart coins? They're locked until the other player accepts them. If they don't within 48 hours, the coins come back to you.`;
+  sendStep('confirm');
+};
+
+$('btn-send-no').onclick = () => sendStep('form');
+
+$('btn-send-yes').onclick = async () => {
+  const yes = $<HTMLButtonElement>('btn-send-yes');
+  yes.disabled = true;
+  $('send-status').textContent = 'Creating the link…';
+  try {
+    const url = await sendCoins(sendAmount, getPlayerName() ?? '');
+    $<HTMLInputElement>('send-link').value = url;
+    $('send-done-text').textContent = `Send this link to the player who should get ${formatNumber(sendAmount)} dart coins.`;
+    $('btn-send-share').classList.toggle('hidden', !navigator.share);
+    sendStep('done');
+    renderSend();
+  } catch (e) {
+    sendStep('form');
+    renderSend((e as Error).message);
+  } finally {
+    yes.disabled = false;
+  }
+};
+
+$('btn-send-copy').onclick = () => void copyLink($<HTMLInputElement>('send-link').value, $<HTMLInputElement>('send-link'));
+$('btn-send-share').onclick = () => {
+  void navigator.share?.({ title: 'Dart the Monsters', text: 'Dart coins for you!', url: $<HTMLInputElement>('send-link').value });
+};
+
+/** Shows a received gift link: who sent how much, with Accept and Decline. */
+async function openGift(g: { sender: string; id: string; secret: string }) {
+  show('gift');
+  const text = $('gift-text');
+  const actions = $('gift-actions');
+  const status = $('gift-status');
+  actions.classList.add('hidden');
+  status.textContent = '';
+  if (isOwnGift(g.sender)) {
+    text.textContent = 'This is a link to coins you sent. Send it to the other player: they accept the coins with it.';
+    return;
+  }
+  try {
+    const v = await giftStatus(g.sender, g.id);
+    const coins = `${formatNumber(v.amount)} dart coins`;
+    if (v.status === 'accepted') text.textContent = `These ${coins} were already accepted.`;
+    else if (v.status === 'reverted') text.textContent = `This transfer of ${coins} was cancelled or has expired.`;
+    else {
+      text.textContent = `${v.from} sent you ${coins}.`;
+      actions.classList.remove('hidden');
+    }
+  } catch (e) {
+    text.textContent = (e as Error).message;
+    return;
+  }
+  const done = (msg: string) => {
+    actions.classList.add('hidden');
+    status.textContent = msg;
+  };
+  const busy = (on: boolean) => {
+    for (const b of actions.querySelectorAll('button')) b.disabled = on;
+  };
+  $('btn-gift-accept').onclick = async () => {
+    busy(true);
+    try {
+      const v = await acceptGift(g);
+      done(`${formatNumber(v.amount)} dart coins are yours!`);
+      sfx.coinsDone();
+    } catch (e) {
+      status.textContent = (e as Error).message;
+    } finally {
+      busy(false);
+    }
+  };
+  $('btn-gift-decline').onclick = async () => {
+    busy(true);
+    try {
+      await declineGift(g);
+      done('Declined: the coins go back to the sender.');
+    } catch (e) {
+      status.textContent = (e as Error).message;
+    } finally {
+      busy(false);
+    }
+  };
+}
 
 // every Back leaves a 2-player session and goes to the menu, except the shop's (below)
 for (const b of document.querySelectorAll<HTMLButtonElement>('.back:not(#btn-shop-back)')) {
@@ -691,11 +888,19 @@ btnSlow.addEventListener('pointerdown', (e) => {
 $('app-version').textContent = `v${version}`;
 setupPwa($<HTMLButtonElement>('btn-install'), $('ios-install'));
 void flushPendingScore();
-window.addEventListener('online', () => void flushPendingScore());
+void checkTransfers();
+window.addEventListener('online', () => {
+  void flushPendingScore();
+  void checkTransfers();
+});
 
 const params = new URLSearchParams(location.search);
 const deepLink = params.get('join');
-if (deepLink) {
+const gift = parseGift(location.search, location.hash);
+if (gift) {
+  history.replaceState(null, '', location.pathname); // the secret leaves the address bar
+  void openGift(gift);
+} else if (deepLink) {
   history.replaceState(null, '', location.pathname);
   const room = parseRoom(deepLink);
   if (room) void join(room);

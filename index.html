@@ -72,6 +72,7 @@
         <button id="btn-host">Host 2-player</button>
         <button id="btn-join-open">Join a game</button>
         <button id="btn-shop" class="shop-btn">Shop</button>
+        <button id="btn-send" class="shop-btn">Send coins</button>
         <button id="btn-hall">Hall of fame</button>
         <button id="btn-stats">Your stats</button>
         <button id="btn-install" class="install hidden">Install app</button>
@@ -130,6 +131,50 @@
           <p id="shop-status" class="status" role="status"></p>
         </div>
         <button id="btn-shop-back" class="back">Back</button>
+      </section>
+
+      <section id="screen-send" class="screen hidden">
+        <h1>Dart<br /><small>the</small> Monsters</h1>
+        <div class="panel">
+          <h2>Send dart coins</h2>
+          <p class="wallet"><span class="coins big"><span class="coin" aria-hidden="true"></span><b id="send-coins">0</b></span> <span class="wallet-label">to send</span></p>
+          <p id="send-locked" class="hint"></p>
+          <form id="send-form" class="stack" novalidate>
+            <label class="prompt" for="send-amount">How many coins? You get a link to send to the other player.</label>
+            <div class="linkrow"><input id="send-amount" inputmode="numeric" autocomplete="off" placeholder="0" aria-describedby="send-error" /><button type="button" id="btn-send-all">All</button></div>
+            <p id="send-error" class="error" role="alert"></p>
+            <button type="submit" class="primary">Send</button>
+          </form>
+          <div id="send-confirm" class="stack hidden">
+            <p class="prompt" id="send-confirm-text"></p>
+            <p class="warn">Once the other player accepts them, sent coins can't be retrieved.</p>
+            <button id="btn-send-yes" class="primary">Yes, create the link</button>
+            <button id="btn-send-no">Cancel</button>
+          </div>
+          <div id="send-done" class="stack hidden">
+            <p class="prompt" id="send-done-text"></p>
+            <div class="linkrow"><input id="send-link" readonly /><button id="btn-send-copy">Copy</button></div>
+            <button id="btn-send-share" class="hidden">Share link</button>
+            <p class="hint">Only send it to the player it's for: anyone with the link can accept the coins.</p>
+          </div>
+          <p id="send-status" class="status" role="status"></p>
+          <ul id="send-list" class="sends"></ul>
+        </div>
+        <button class="back">Back</button>
+      </section>
+
+      <section id="screen-gift" class="screen hidden">
+        <h1>Dart<br /><small>the</small> Monsters</h1>
+        <div class="panel">
+          <h2>Dart coins for you</h2>
+          <p id="gift-text" class="prompt">Checking the transfer…</p>
+          <div id="gift-actions" class="stack hidden">
+            <button id="btn-gift-accept" class="primary">Accept</button>
+            <button id="btn-gift-decline">Decline</button>
+          </div>
+          <p id="gift-status" class="status" role="status"></p>
+        </div>
+        <button class="back">Back</button>
       </section>
 
       <section id="screen-host" class="screen hidden">

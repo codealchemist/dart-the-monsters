@@ -74,6 +74,39 @@ misty top of the screen toward you; swipe to throw darts at them.
   lives in `src/game/upgrades.ts`.
 - Your high score is saved in `localStorage`.
 
+## Sending dart coins
+
+**Send coins** on the menu gives dart coins to another player.
+
+1. Enter an amount: at most the coins you have, minus any already locked in
+   earlier sends.
+2. Confirm. The confirmation says that once the other player accepts the coins,
+   they can't be retrieved.
+3. You get a link to share: `/?gift=<your player id>.<transfer id>#<secret>`.
+   The secret is in the URL fragment, which browsers never send to the server.
+   The game clears it from the address bar as soon as the link opens.
+4. The other player opens the link and taps **Accept** (the coins are added to
+   theirs) or **Decline**.
+
+While a transfer is pending its coins are **locked**: they still count in your
+total but can't be spent in the shop or sent again. An accepted transfer takes
+them for good. A declined one, one you take back (**Take back** on the Send
+coins screen), or one nobody accepts within **48 hours** reverts, and the coins
+unlock. The game checks your pending transfers when it starts, when it comes
+back online, and when you open the shop or Send coins. Until it can reach the
+server, the coins stay locked.
+
+- `netlify/functions/transfers.mts` (`POST /api/transfers`) keeps each transfer
+  in the `coin-transfers` Netlify Blob store under its sender
+  (`<player id>/<transfer id>`). It stores only SHA-256 hashes of the link's
+  secret and of the sender's own key (needed to take a transfer back). Writes
+  are conditional on the blob's ETag, so an accept and a take-back at the same
+  moment can't both win. Netlify's limiter allows 30 requests per minute per IP.
+- The logic is in `server/transfers-core.ts`, the client in
+  `src/net/transfers.ts`, and the locked coins in `src/game/outbox.ts`.
+- Coins live on each device, so the server can't know a sender's real balance.
+  It does make sure each transfer is accepted at most once.
+
 ## Hall of fame (solo)
 
 Before a solo game you choose a name. It starts as a random animal name like
@@ -97,8 +130,8 @@ hall of fame.
 - These checks stop malformed and impossible scores, but not a determined cheater
   sending plausible numbers. That would need the game to run on the server.
 
-`npm run dev` and `npm run preview` serve both APIs from memory, so the local board
-resets when the server restarts.
+`npm run dev` and `npm run preview` serve the APIs from memory, so the local board
+and coin transfers reset when the server restarts.
 
 ## Multiplayer (2 phones, WebRTC)
 

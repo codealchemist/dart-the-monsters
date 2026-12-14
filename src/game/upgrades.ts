@@ -7,6 +7,7 @@
  * lives here.
  */
 import { ABILITIES } from './constants.ts';
+import { lockedCoins } from './outbox.ts';
 
 export type UpgradeId = 'regen' | 'multi' | 'pierce' | 'slow' | 'explode';
 export type Tiers = Record<UpgradeId, number>;
@@ -201,6 +202,18 @@ export function getCoins(): number {
   return Number.isInteger(v) && v > 0 ? v : 0;
 }
 
+/** Coins that can be spent or sent: the total minus those locked in transfers. */
+export function spendableCoins(): number {
+  return Math.max(0, getCoins() - lockedCoins());
+}
+
+/** Takes coins out of the total (a settled transfer); never below zero. */
+export function removeCoins(n: number): number {
+  const total = Math.max(0, getCoins() - Math.max(0, Math.floor(n)));
+  localStorage.setItem(COINS_KEY, String(total));
+  return total;
+}
+
 export function addCoins(n: number): number {
   const total = getCoins() + Math.max(0, Math.floor(n));
   localStorage.setItem(COINS_KEY, String(total));
@@ -233,12 +246,15 @@ export function buy(id: UpgradeId): BuyResult {
   const tiers = getTiers();
   const price = nextPrice(id, tiers);
   if (price === null) return { ok: false, error: 'Already at the top tier.' };
-  const coins = getCoins();
-  if (coins < price) return { ok: false, error: `Needs ${formatNumber(price - coins)} more dart coins.` };
+  const spendable = spendableCoins();
+  if (spendable < price) {
+    const locked = lockedCoins() > 0 ? ' (coins being sent are locked)' : '';
+    return { ok: false, error: `Needs ${formatNumber(price - spendable)} more dart coins${locked}.` };
+  }
   tiers[id]++;
   localStorage.setItem(TIERS_KEY, JSON.stringify(tiers));
-  localStorage.setItem(COINS_KEY, String(coins - price));
-  return { ok: true, tier: tiers[id], coins: coins - price };
+  removeCoins(price);
+  return { ok: true, tier: tiers[id], coins: spendableCoins() };
 }
 
 // ------------------------------------------------------------------ in-game badges
