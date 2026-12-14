@@ -1,6 +1,6 @@
 import { getStore } from '@netlify/blobs';
 import type { Config } from '@netlify/functions';
-import { handleTransfers, type Transfer } from '../../server/transfers-core.ts';
+import { handleTransfers } from '../../server/transfers-core.ts';
 
 export default async (req: Request) => {
   // Strong consistency: an accept must see a revert written a moment before, and the other way round.
@@ -8,7 +8,7 @@ export default async (req: Request) => {
   return handleTransfers(req, {
     async read(key) {
       const res = await store.getWithMetadata(key, { type: 'json' });
-      return { value: (res?.data as Transfer | undefined) ?? null, etag: res?.etag ?? null };
+      return { value: res?.data ?? null, etag: res?.etag ?? null };
     },
     async write(key, value, etag) {
       const { modified } = await store.setJSON(key, value, etag ? { onlyIfMatch: etag } : { onlyIfNew: true });

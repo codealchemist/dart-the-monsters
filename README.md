@@ -79,7 +79,9 @@ misty top of the screen toward you; swipe to throw darts at them.
 **Send coins** on the menu gives dart coins to another player.
 
 1. Enter an amount: at most the coins you have, minus any already locked in
-   earlier sends.
+   earlier sends. Optionally, name who it's for (same rules as player names): the
+   link's page then says "Alex sent 2,000 dart coins to Sam", and your list of
+   sends shows it too.
 2. Confirm. The confirmation says that once the other player accepts the coins,
    they can't be retrieved.
 3. You get a link to share: `/?gift=<your player id>.<transfer id>#<secret>`.
@@ -104,8 +106,20 @@ server, the coins stay locked.
   moment can't both win. Netlify's limiter allows 30 requests per minute per IP.
 - The logic is in `server/transfers-core.ts`, the client in
   `src/net/transfers.ts`, and the locked coins in `src/game/outbox.ts`.
+- The function checks every request itself and trusts nothing from the browser:
+  - only a JSON object with a known action, under 2 KB;
+  - ids, keys, secrets and hashes in their exact formats;
+  - both names (sender and receiver) by the player-name rules, so neither can
+    carry a link;
+  - stored blobs are re-checked when read, and a malformed one counts as missing.
+- A player id is bound to the first sender key that sends from it (a
+  `<player id>/owner` blob holding the key's hash). Nobody else can create
+  transfers under that id, even though it's visible in the links.
 - Coins live on each device, so the server can't know a sender's real balance.
-  It does make sure each transfer is accepted at most once.
+  To limit what a faked balance could hand out, one transfer carries at most
+  **1,500,000** coins (a little more than the whole shop costs), and a player id
+  can send at most **20** times in 48 hours (`shared/transfers.ts`). Each
+  transfer can still be accepted only once.
 
 ## Hall of fame (solo)
 

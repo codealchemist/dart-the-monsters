@@ -6,7 +6,13 @@
 
 export interface Outgoing {
   id: string;
+  /** the player id it was sent from (where the server keeps it) */
+  sender?: string;
+  /** the sender key it was created with (proves it's ours, to take it back) */
+  senderKey?: string;
   amount: number;
+  /** the receiver's name, when the sender gave one */
+  to?: string;
   /** the link's secret, so the sender can copy the link again */
   secret: string;
   createdAt: number;
@@ -17,13 +23,23 @@ const OUT_KEY = 'dart-the-monsters:transfers-out';
 const ID_KEY = 'dart-the-monsters:player-id';
 const SENDER_KEY = 'dart-the-monsters:sender-key';
 
+const optionalString = (v: unknown) => v === undefined || typeof v === 'string';
+
 export function getOutgoing(): Outgoing[] {
   try {
     const list = JSON.parse(localStorage.getItem(OUT_KEY) ?? '[]') as unknown;
     if (!Array.isArray(list)) return [];
     return list.filter(
       (t): t is Outgoing =>
-        !!t && typeof t.id === 'string' && Number.isInteger(t.amount) && t.amount > 0 && typeof t.secret === 'string' && typeof t.expiresAt === 'number',
+        !!t &&
+        typeof t.id === 'string' &&
+        optionalString(t.sender) &&
+        optionalString(t.senderKey) &&
+        optionalString(t.to) &&
+        Number.isInteger(t.amount) &&
+        t.amount > 0 &&
+        typeof t.secret === 'string' &&
+        typeof t.expiresAt === 'number',
     );
   } catch {
     return [];

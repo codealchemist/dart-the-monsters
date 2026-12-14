@@ -13,6 +13,7 @@ const API = '/api/transfers';
 export interface TransferView {
   amount: number;
   from: string;
+  to?: string;
   status: 'pending' | 'accepted' | 'reverted';
   expiresAt: number;
 }
@@ -38,8 +39,11 @@ async function call(body: Record<string, unknown>): Promise<TransferView> {
   return data as TransferView;
 }
 
-export function giftLink(t: Pick<Outgoing, 'id' | 'secret'>, origin = location.origin): string {
-  return `${origin}/?gift=${playerId()}.${t.id}#${t.secret}`;
+/** The player id a sent transfer is kept under: its own, so a changed id can't orphan it. */
+const senderOf = (t: Pick<Outgoing, 'sender'>) => t.sender ?? playerId();
+
+export function giftLink(t: Pick<Outgoing, 'id' | 'secret' | 'sender'>, origin = location.origin): string {
+  return `${origin}/?gift=${senderOf(t)}.${t.id}#${t.secret}`;
 }
 
 /** Reads a gift link's parts: the query's `gift` and the fragment's secret. */
@@ -55,13 +59,13 @@ async function sha256(text: string): Promise<string> {
   return [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-/** Sends `amount` coins: registers the transfer, then locks the coins. Returns the link to share. */
-export async function sendCoins(amount: number, from: string, now = Date.now()): Promise<string> {
+/** Sends `amount` coins (to a player named `to`, optional): registers the transfer, then locks the coins. Returns the link to share. */
+export async function sendCoins(amount: number, from: string, to = '', now = Date.now()): Promise<string> {
   if (!Number.isInteger(amount) || amount < 1) throw new TransferError('Enter how many coins to send.', 422);
   if (amount > spendableCoins()) throw new TransferError("You can't send more coins than you have (locked coins don't count).", 422);
-  const t: Outgoing = { id: randomToken(), amount, secret: randomToken(24), createdAt: now, expiresAt: now + TRANSFER_TTL };
-  const view = await call({ action: 'create', sender: playerId(), senderKey: senderKey(), id: t.id, secretHash: await sha256(t.secret), amount, from });
-  setOutgoing([...getOutgoing(), { ...t, expiresAt: view.expiresAt }]);
+  const t: Outgoing = { id: randomToken(), sender: playerId(), senderKey: senderKey(), amount, secret: randomToken(24), createdAt: now, expiresAt: now + TRANSFER_TTL };
+  const view = await call({ action: 'create', sender: t.sender, senderKey: t.senderKey, id: t.id, secretHash: await sha256(t.secret), amount, from, to });
+  setOutgoing([...getOutgoing(), { ...t, ...(view.to ? { to: view.to } : {}), expiresAt: view.expiresAt }]);
   return giftLink(t);
 }
 
@@ -75,7 +79,7 @@ export async function settleTransfers(): Promise<{ sent: number; returned: numbe
   for (const t of getOutgoing()) {
     let status: TransferView['status'];
     try {
-      status = (await call({ action: 'status', sender: playerId(), id: t.id })).status;
+      status = (await call({ action: 'status', sender: senderOf(t), id: t.id })).status;
     } catch (e) {
       if (!(e instanceof TransferError) || e.status !== 404) continue;
       status = 'reverted'; // never stored: nothing to wait for
@@ -92,7 +96,8 @@ export async function settleTransfers(): Promise<{ sent: number; returned: numbe
 
 /** The sender takes a pending transfer back; its coins unlock once the server agrees. */
 export async function cancelTransfer(id: string): Promise<TransferView> {
-  const view = await call({ action: 'revert', sender: playerId(), id, senderKey: senderKey() });
+  const t = getOutgoing().find((x) => x.id === id);
+  const view = await call({ action: 'revert', sender: t ? senderOf(t) : playerId(), id, senderKey: t?.senderKey ?? senderKey() });
   await settleTransfers();
   return view;
 }

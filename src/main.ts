@@ -17,7 +17,7 @@ import { PAID_GAMES, paidGamesLeft } from './game/daily.ts';
 import { flushPendingScore, fetchHall, submitScore } from './net/scores.ts';
 import { getBest, getPlayerName, setPlayerName } from './storage.ts';
 import { randomPlayerName } from '../shared/names.ts';
-import { nameKey, validatePlayerName } from '../shared/player-name.ts';
+import { nameKey, normalizePlayerName, validatePlayerName } from '../shared/player-name.ts';
 import type { HallEntry } from '../shared/hall-of-fame.ts';
 // Vite bundles only this field from package.json, not the whole file.
 import { version } from '../package.json';
@@ -568,8 +568,9 @@ async function copyLink(url: string, input?: HTMLInputElement) {
   }
 }
 
-/** amount waiting for the player's confirmation */
+/** amount and receiver waiting for the player's confirmation */
 let sendAmount = 0;
+let sendTo = '';
 
 function sendStep(step: 'form' | 'confirm' | 'done') {
   $('send-form').classList.toggle('hidden', step !== 'form');
@@ -588,7 +589,7 @@ function renderSend(message = '') {
       const info = document.createElement('div');
       info.className = 'send-info';
       const what = document.createElement('b');
-      what.textContent = `${formatNumber(t.amount)} coins sent`;
+      what.textContent = `${formatNumber(t.amount)} coins sent${t.to ? ` to ${t.to}` : ''}`;
       const when = document.createElement('small');
       when.textContent = t.expiresAt > now ? `Waiting to be accepted · ${timeLeft(t.expiresAt - now)}` : 'Expired: checking…';
       info.append(what, when);
@@ -626,6 +627,8 @@ async function checkTransfers() {
 
 $('btn-send').onclick = () => {
   $<HTMLInputElement>('send-amount').value = '';
+  $<HTMLInputElement>('send-to').value = '';
+  for (const f of ['send-amount', 'send-to']) $(f).removeAttribute('aria-invalid');
   $('send-error').textContent = '';
   sendStep('form');
   renderSend();
@@ -649,11 +652,16 @@ $('send-form').onsubmit = (e) => {
         : amount > MAX_TRANSFER
           ? `At most ${formatNumber(MAX_TRANSFER)} coins at a time.`
           : '';
-  $('send-error').textContent = error;
+  const rawTo = normalizePlayerName($<HTMLInputElement>('send-to').value);
+  const to = rawTo ? validatePlayerName(rawTo) : null;
+  $('send-error').textContent = error || (to && !to.ok ? `Their name: ${to.error}` : '');
   $('send-amount').setAttribute('aria-invalid', String(!!error));
-  if (error) return;
+  $('send-to').setAttribute('aria-invalid', String(!!to && !to.ok));
+  if (error || (to && !to.ok)) return;
   sendAmount = amount;
-  $('send-confirm-text').textContent = `Send ${formatNumber(amount)} dart coins? They're locked until the other player accepts them. If they don't within 48 hours, the coins come back to you.`;
+  sendTo = to?.ok ? to.name : '';
+  const toWhom = sendTo ? ` to ${sendTo}` : '';
+  $('send-confirm-text').textContent = `Send ${formatNumber(amount)} dart coins${toWhom}? They're locked until the other player accepts them. If they don't within 48 hours, the coins come back to you.`;
   sendStep('confirm');
 };
 
@@ -664,9 +672,11 @@ $('btn-send-yes').onclick = async () => {
   yes.disabled = true;
   $('send-status').textContent = 'Creating the link…';
   try {
-    const url = await sendCoins(sendAmount, getPlayerName() ?? '');
+    const url = await sendCoins(sendAmount, getPlayerName() ?? '', sendTo);
     $<HTMLInputElement>('send-link').value = url;
-    $('send-done-text').textContent = `Send this link to the player who should get ${formatNumber(sendAmount)} dart coins.`;
+    $('send-done-text').textContent = sendTo
+      ? `Send this link to ${sendTo}: it gives them ${formatNumber(sendAmount)} dart coins.`
+      : `Send this link to the player who should get ${formatNumber(sendAmount)} dart coins.`;
     $('btn-send-share').classList.toggle('hidden', !navigator.share);
     sendStep('done');
     renderSend();
@@ -701,7 +711,7 @@ async function openGift(g: { sender: string; id: string; secret: string }) {
     if (v.status === 'accepted') text.textContent = `These ${coins} were already accepted.`;
     else if (v.status === 'reverted') text.textContent = `This transfer of ${coins} was cancelled or has expired.`;
     else {
-      text.textContent = `${v.from} sent you ${coins}.`;
+      text.textContent = v.to ? `${v.from} sent ${coins} to ${v.to}.` : `${v.from} sent you ${coins}.`;
       actions.classList.remove('hidden');
     }
   } catch (e) {

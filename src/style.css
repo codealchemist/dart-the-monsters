@@ -424,3 +424,7 @@ kbd {
 .sends .send-info { flex: 1; min-width: 0; font-size: 14px; line-height: 1.3; }
 .sends .send-info small { display: block; color: #c4b5fd; }
 .sends button { font-size: 13px; padding: 6px 10px; }
+
+/* menu buttons: an icon before the label */
+#screen-menu > button { display: flex; align-items: center; justify-content: center; gap: 10px; }
+svg.btn-icon { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
