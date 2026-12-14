@@ -414,7 +414,28 @@ function svgIcon(path: string, ...classes: string[]) {
   return svg;
 }
 
-function renderShop(message = '') {
+/** A bar of `max` segments, the first `on` of them filled. */
+function tierBar(on: number, max: number) {
+  const bar = document.createElement('span');
+  bar.className = 'tier-bar';
+  for (let i = 1; i <= max; i++) {
+    const seg = document.createElement('i');
+    if (i <= on) seg.className = 'on';
+    bar.append(seg);
+  }
+  return bar;
+}
+
+/** Text of a given class, as a block. */
+function line(cls: string, ...parts: (string | Node)[]) {
+  const p = document.createElement('p');
+  p.className = cls;
+  p.append(...parts);
+  return p;
+}
+
+/** `just` is the upgrade just bought, which gets a short celebration. */
+function renderShop(message = '', just: string | null = null) {
   const tiers = getTiers();
   const coins = spendableCoins();
   $('shop-coins').textContent = formatNumber(coins); // exact: you're about to spend it
@@ -424,49 +445,65 @@ function renderShop(message = '') {
       const tier = tiers[u.id];
       const max = u.prices.length;
       const price = nextPrice(u.id, tiers);
+      const affordable = price !== null && coins >= price;
       const li = document.createElement('li');
       li.style.setProperty('--c', u.color);
       li.classList.toggle('owned', tier > 0);
+      li.classList.toggle('maxed', price === null);
+      li.classList.toggle('affordable', affordable);
+      li.classList.toggle('just-bought', u.id === just);
 
-      const name = document.createElement('div');
-      name.className = 'shop-name';
+      const tile = document.createElement('span');
+      tile.className = 'shop-tile';
+      tile.append(svgIcon(u.icon, 'icon', 'shop-icon'));
+
+      const head = document.createElement('div');
+      head.className = 'shop-name';
       const title = document.createElement('b');
       title.textContent = u.name;
-      const pips = document.createElement('span');
-      pips.className = 'pips';
-      pips.setAttribute('aria-label', `Tier ${tier} of ${max}`);
-      for (let i = 1; i <= max; i++) {
-        const pip = document.createElement('i');
-        if (i <= tier) pip.className = 'on';
-        pips.append(pip);
-      }
-      name.append(title, pips);
-
-      const desc = document.createElement('p');
-      desc.className = 'shop-desc';
-      // the pips show what's owned; the text says what the next tier gives
-      desc.textContent = price === null ? u.describe(tier) : `${tier ? `Tier ${tier + 1}: ` : ''}${u.describe(tier + 1)}`;
-
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'buy';
-      if (price === null) {
-        btn.textContent = 'Maxed';
-        btn.disabled = true;
-      } else {
-        btn.append(tier ? 'Upgrade ' : 'Buy ', coinIcon(), formatCoins(price));
-        btn.disabled = coins < price;
-        btn.setAttribute('aria-label', `${tier ? 'Upgrade' : 'Buy'} ${u.name} for ${formatCoins(price)} dart coins`);
-        btn.onclick = () => {
-          const r = buy(u.id);
-          renderShop(r.ok ? `${u.name} is now tier ${r.tier}.` : r.error);
-        };
-      }
+      const chip = document.createElement('span');
+      chip.className = 'tier-chip';
+      chip.textContent = price === null ? 'Max' : `${tier}/${max}`;
+      chip.setAttribute('aria-label', `Tier ${tier} of ${max}`);
+      head.append(title, chip);
 
       const body = document.createElement('div');
       body.className = 'shop-body';
-      body.append(name, desc);
-      li.append(svgIcon(u.icon, 'icon', 'shop-icon'), body, btn);
+      body.append(head, tierBar(tier, max));
+      // what's owned now, and what the next tier gives
+      if (tier > 0) body.append(line('shop-now', u.describe(tier)));
+      if (price !== null) body.append(line('shop-next', tier ? 'Next: ' : '', u.describe(tier + 1)));
+
+      const foot = document.createElement('div');
+      foot.className = 'shop-foot';
+      if (price === null) {
+        foot.append(line('shop-maxed', '✓ Fully upgraded'));
+      } else {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'buy';
+        btn.append(tier ? 'Upgrade ' : 'Buy ', coinIcon(), formatCoins(price));
+        btn.disabled = !affordable;
+        btn.setAttribute('aria-label', `${tier ? 'Upgrade' : 'Buy'} ${u.name} for ${formatCoins(price)} dart coins`);
+        btn.onclick = () => {
+          const r = buy(u.id);
+          if (r.ok) sfx.coinsDone();
+          renderShop(r.ok ? `${u.name} is now tier ${r.tier}.` : r.error, r.ok ? u.id : null);
+        };
+        // the button, and under it (as wide as it) how far the coins go toward the price
+        const buyBox = document.createElement('div');
+        buyBox.className = 'shop-buy';
+        buyBox.append(btn);
+        if (!affordable) {
+          const meter = document.createElement('span');
+          meter.className = 'need-meter';
+          meter.style.setProperty('--p', String(Math.min(1, coins / price)));
+          buyBox.append(meter, line('need-text', `${formatCoins(price - coins)} more to go`));
+        }
+        foot.append(buyBox);
+      }
+
+      li.append(tile, body, foot);
       return li;
     }),
   );

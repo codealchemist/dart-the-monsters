@@ -103,7 +103,7 @@ export const UPGRADES: readonly UpgradeDef[] = [
     color: '#a78bfa',
     icon: ICONS.slow,
     prices: TIER_PRICES,
-    describe: (t) => `New ability: monsters move ${pct(SLOW.factors[t - 1])} slower for ${SLOW.duration}s`,
+    describe: (t) => `${t === 1 ? 'New ability: m' : 'M'}onsters move ${pct(SLOW.factors[t - 1])} slower for ${SLOW.duration}s`,
     badge: (t) => pct(SLOW.factors[t - 1]),
   },
   {

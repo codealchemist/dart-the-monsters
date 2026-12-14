@@ -124,9 +124,15 @@
         <h1>Dart<br /><small>the</small> Monsters</h1>
         <div class="panel">
           <h2>Shop</h2>
-          <p class="wallet"><span class="coins big"><span class="coin" aria-hidden="true"></span><b id="shop-coins">0</b></span> <span class="wallet-label">dart coins</span></p>
-          <p class="prompt">Clearing a wave pays dart coins for its points, more each wave up to wave 10, less after. Only your first 3 games each day pay (a game counts once it clears a wave). Upgrades are yours for good.</p>
+          <div class="shop-wallet">
+            <span class="coins big"><span class="coin" aria-hidden="true"></span><b id="shop-coins">0</b></span>
+            <span class="wallet-label">dart coins to spend</span>
+          </div>
           <p id="shop-daily" class="daily hidden"></p>
+          <details class="shop-help">
+            <summary>How to earn dart coins</summary>
+            <p>Clearing a wave pays dart coins for its points, more each wave up to wave 10, less after. Only your first 3 games each day pay (a game counts once it clears a wave). Upgrades are yours for good.</p>
+          </details>
           <ul id="shop-list" class="shop"></ul>
           <p id="shop-status" class="status" role="status"></p>
         </div>
