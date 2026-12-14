@@ -283,22 +283,60 @@ button.shop-btn { border-color: rgba(250, 204, 21, 0.55); color: #fde68a; }
 .coins b { color: inherit; }
 .coins.big { font-size: 26px; padding: 0.12em 0.7em 0.12em 0.25em; }
 .coins-earned { color: #ddd6fe; font-weight: 600; line-height: 2; }
-/* the stats screen: a grid of tiles, value over label */
-.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
-.stats > div {
-  display: flex;
-  flex-direction: column-reverse; /* the value reads first, the label (dt) sits under it */
-  gap: 2px;
-  padding: 12px 8px;
+/* the stats screen: records, an accuracy ring, tiles with icons, today's paid games */
+.stat-records, .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.stat {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas: 'icon value' 'label label';
+  align-items: center;
+  gap: 4px 8px;
+  padding: 12px;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: left;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c) 12%, rgba(0, 0, 0, 0.22)), rgba(0, 0, 0, 0.22) 70%);
+  border: 1px solid color-mix(in srgb, var(--c) 25%, transparent);
 }
-.stats > div.wide { grid-column: 1 / -1; }
-.stats dt { color: #c4b5fd; font-size: 13px; font-weight: 600; }
-.stats dd { margin: 0; font-size: 26px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
-.stats dd small { display: block; font-size: 12px; font-weight: 500; color: #ddd6fe; }
-.stats .gold dd { color: #fde68a; }
+.stat.wide { grid-column: 1 / -1; }
+svg.stat-icon { grid-area: icon; width: 22px; height: 22px; }
+.coin.stat-icon { grid-area: icon; width: 24px; height: 24px; margin: 0; }
+.stat dt { grid-area: label; color: #c4b5fd; font-size: 12px; font-weight: 600; }
+.stat dd { grid-area: value; margin: 0; min-width: 0; text-align: right; }
+.stat-num { font-size: 22px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+.stat dd small { display: block; font-size: 11px; font-weight: 500; color: #a78bfa; }
+/* the records: bigger, gold */
+.stat.record { grid-template-areas: 'icon' 'value' 'label'; grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 14px 8px; }
+.stat.record dd { text-align: center; }
+.stat.record svg.stat-icon { width: 28px; height: 28px; }
+.stat.record .stat-num { font-size: 30px; color: #fde68a; text-shadow: 0 2px 0 #92400e; }
+.stat.record dt { font-size: 13px; }
+.stat.coins-tile .stat-num { color: #fde68a; font-size: 26px; }
+
+.stat-aim {
+  display: flex; align-items: center; gap: 16px;
+  padding: 14px; border-radius: 16px;
+  background: rgba(0, 0, 0, 0.22); border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.aim-ring {
+  --c: #4ade80;
+  flex: none; width: 92px; height: 92px; border-radius: 50%;
+  display: grid; place-content: center; text-align: center;
+  background:
+    radial-gradient(closest-side, #1e1236 79%, transparent 80% 100%),
+    conic-gradient(var(--c) calc(var(--p) * 1turn), rgba(255, 255, 255, 0.1) 0);
+}
+.aim-ring b { font-size: 24px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.aim-ring small { font-size: 11px; color: #c4b5fd; font-weight: 600; }
+.aim-text { display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.aim-line { color: #ddd6fe; font-size: 14px; line-height: 1.35; }
+.aim-line b { color: #fff; }
+
+.stat-today { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, 0.05); }
+.today-title { font-size: 13px; font-weight: 700; color: #c4b5fd; }
+.today-dots { display: flex; gap: 8px; }
+.today-dots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #facc15; }
+.today-dots i.on { background: #facc15; box-shadow: 0 0 8px -1px #facc15; }
+.today-text { font-size: 14px; color: #ddd6fe; }
 
 /* today's coin rate, once it drops below full */
 .daily { color: #fdba74; font-size: 14px; font-weight: 600; line-height: 1.4; }

@@ -525,39 +525,107 @@ $('btn-shop').onclick = () => openShop('menu');
 /** Big numbers stay readable: 12,345 in full, 1.2M past 100,000. */
 const pretty = (n: number) => (n < 100_000 ? formatNumber(n) : formatCoins(n));
 
+/** Stroked 24×24 icons for the stats screen. */
+const STAT_ICONS = {
+  trophy: 'M8 21h8M12 16v5M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3.5 4M17 6h3a3 3 0 0 1-3.5 4',
+  wave: 'M3 9c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0M3 15c2-2.5 4-2.5 6 0s4 2.5 6 0 4-2.5 6 0',
+  monster: 'M5 20v-8a7 7 0 0 1 14 0v8l-2.5-2-2.5 2-2-2-2 2-2.5-2zM9.5 11h.01M14.5 11h.01',
+  burst: 'M12 2v5M12 17v5M2 12h5M17 12h5M5 5l3.5 3.5M15.5 15.5 19 19M19 5l-3.5 3.5M8.5 15.5 5 19',
+  games: 'M6 9h12a4 4 0 0 1 0 8c-1.5 0-2.5-1-3.5-2h-5c-1 1-2 2-3.5 2a4 4 0 0 1 0-8zM8 11v3M6.5 12.5h3M15 12h.01M17 13.5h.01',
+  target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM12 12h.01',
+  avg: 'M4 20h16M7 16v-4M12 16V8M17 16v-6M4 12l5-4 4 3 7-6',
+} as const;
+
+/** A number that counts up from 0 when the screen opens. */
+function countUp(el: HTMLElement, to: number, format: (n: number) => string) {
+  el.textContent = format(to);
+  if (!to || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const start = performance.now();
+  const ms = 700;
+  const step = (now: number) => {
+    const t = Math.min(1, (now - start) / ms);
+    el.textContent = format(t < 1 ? Math.round(to * (1 - (1 - t) ** 3)) : to);
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+/** A stat: icon, a value that counts up, its label and an optional note. */
+function statTile(o: { icon: string | 'coin'; color: string; label: string; value: number; format?: (n: number) => string; note?: string; cls?: string }) {
+  const div = document.createElement('div');
+  div.className = `stat ${o.cls ?? ''}`.trim();
+  div.style.setProperty('--c', o.color);
+  const icon = o.icon === 'coin' ? Object.assign(coinIcon(), { className: 'coin stat-icon' }) : svgIcon(o.icon, 'icon', 'stat-icon');
+  const dt = document.createElement('dt');
+  dt.textContent = o.label;
+  const dd = document.createElement('dd');
+  const num = document.createElement('span');
+  num.className = 'stat-num';
+  dd.append(num);
+  countUp(num, o.value, o.format ?? pretty);
+  if (o.note) {
+    const small = document.createElement('small');
+    small.textContent = o.note;
+    dd.append(small);
+  }
+  div.append(icon, dt, dd);
+  return div;
+}
+
 function renderStats() {
   const s = getStats();
-  const tile = (label: string, value: string, extra: { note?: string; cls?: string } = {}) => {
-    const div = document.createElement('div');
-    if (extra.cls) div.className = extra.cls;
-    const dt = document.createElement('dt');
-    dt.textContent = label;
-    const dd = document.createElement('dd');
-    dd.textContent = value;
-    if (extra.note) {
-      const small = document.createElement('small');
-      small.textContent = extra.note;
-      dd.append(small);
-    }
-    div.append(dt, dd);
-    return div;
-  };
-  const pct = Math.round(accuracy(s) * 100);
-  $('stats-list').replaceChildren(
-    tile('Highest wave', formatNumber(Math.max(s.bestWave, bestWaveCleared())), { cls: 'gold' }),
-    tile('Best score', pretty(getBest()), { cls: 'gold' }),
-    tile('Most kills in a game', pretty(s.mostKills)),
-    tile('Monsters killed', pretty(s.kills)),
-    tile('Darts thrown', pretty(s.thrown)),
-    tile('Accuracy', s.thrown ? `${pct}%` : '–', { note: s.thrown ? `${pretty(s.hits)} hits` : undefined }),
-    tile('Best hit streak', pretty(s.bestStreak), { note: 'darts in a row' }),
-    tile('Games played', pretty(s.games)),
-    tile('Dart coins earned', formatCoins(s.coins), { cls: 'wide gold' }),
+  const played = s.games > 0;
+  $('stats-empty').classList.toggle('hidden', played);
+  const perGame = (n: number) => (s.games ? Math.round(n / s.games) : 0);
+
+  // the two records, big
+  $('stats-records').replaceChildren(
+    statTile({ icon: STAT_ICONS.trophy, color: '#fde68a', label: 'Best score', value: getBest(), cls: 'record' }),
+    statTile({ icon: STAT_ICONS.wave, color: '#fde68a', label: 'Highest wave', value: Math.max(s.bestWave, bestWaveCleared()), format: formatNumber, cls: 'record' }),
   );
+
+  // aim: a ring for accuracy, the hit numbers and best streak beside it
+  const pct = s.thrown ? Math.round(accuracy(s) * 100) : 0;
+  const ring = document.createElement('div');
+  ring.className = 'aim-ring';
+  ring.style.setProperty('--p', String(pct / 100));
+  ring.setAttribute('role', 'img');
+  ring.setAttribute('aria-label', s.thrown ? `Accuracy ${pct}%` : 'No darts thrown yet');
+  const ringNum = document.createElement('b');
+  countUp(ringNum, pct, (n) => (s.thrown ? `${n}%` : '–'));
+  const ringLabel = document.createElement('small');
+  ringLabel.textContent = 'accuracy';
+  ring.append(ringNum, ringLabel);
+  const aimText = document.createElement('div');
+  aimText.className = 'aim-text';
+  const hits = line('aim-line', '');
+  hits.append(Object.assign(document.createElement('b'), { textContent: pretty(s.hits) }), ' hits of ', Object.assign(document.createElement('b'), { textContent: pretty(s.thrown) }), ' darts');
+  const streak = line('aim-line', '');
+  streak.append('Best streak ', Object.assign(document.createElement('b'), { textContent: formatNumber(s.bestStreak) }), ' in a row');
+  aimText.append(hits, streak);
+  $('stats-aim').replaceChildren(ring, aimText);
+
+  // career
+  $('stats-list').replaceChildren(
+    statTile({ icon: STAT_ICONS.games, color: '#c4b5fd', label: 'Games played', value: s.games }),
+    statTile({ icon: STAT_ICONS.monster, color: '#86efac', label: 'Monsters killed', value: s.kills }),
+    statTile({ icon: STAT_ICONS.burst, color: '#fca5a5', label: 'Most kills in a game', value: s.mostKills }),
+    statTile({ icon: STAT_ICONS.avg, color: '#67e8f9', label: 'Avg kills per game', value: perGame(s.kills) }),
+    statTile({ icon: STAT_ICONS.target, color: '#fdba74', label: 'Darts thrown', value: s.thrown }),
+    statTile({ icon: STAT_ICONS.avg, color: '#facc15', label: 'Avg coins per game', value: perGame(s.coins), format: formatCoins }),
+    statTile({ icon: 'coin', color: '#facc15', label: 'Dart coins earned', value: s.coins, format: formatCoins, cls: 'wide coins-tile' }),
+  );
+
+  // today's paid games: a dot each
   const left = paidGamesLeft();
-  $('stats-today').textContent = `Today: ${PAID_GAMES - left} of ${PAID_GAMES} paid games played. ${
-    left ? `${games(left)} left that pay dart coins.` : 'Come back tomorrow for more dart coins!'
-  }`;
+  const used = PAID_GAMES - left;
+  const dots = document.createElement('span');
+  dots.className = 'today-dots';
+  dots.setAttribute('aria-label', `${used} of ${PAID_GAMES} paid games played today`);
+  for (let i = 0; i < PAID_GAMES; i++) dots.append(Object.assign(document.createElement('i'), { className: i < used ? 'on' : '' }));
+  const text = line('today-text', left ? `${games(left)} left today that pay dart coins.` : 'No paid games left: come back tomorrow!');
+  const title = line('today-title', 'Paid games today');
+  $('stats-today').replaceChildren(title, dots, text);
 }
 $('btn-stats').onclick = () => {
   renderStats();
